@@ -10,6 +10,7 @@ import type { NearbyResult } from "@/lib/maps/schema";
 import type { PlanRequest } from "@/lib/planner/schema";
 import { Button } from "@/components/ui/button";
 import { ChosenPlaceCard } from "./chosen-place-card";
+import { DateTicket } from "./date-ticket";
 import { DateStoryView } from "./date-story-view";
 import { VenueDetails } from "./venue-details";
 import { VenuePhotos } from "./venue-photos";
@@ -94,7 +95,7 @@ export function ChosenDateReveal({ place, sessionId, request, signedIn, onChange
   const story = place.story ?? fallbackDateStory(place.category);
   return <main className={styles.reveal} data-chosen-date>
     <div className={styles.revealIntro}><h1 ref={title} tabIndex={-1}>It feels like a date.</h1><p>{dateTimingLabel(request.datePreference, request.startTime, false, request.date)}</p></div>
-    <div className={styles.chosenStage}><span className={styles.orbit} aria-hidden="true" /><ChosenPlaceCard place={place} placeId={place.id} animated showMapLink={false} /></div>
+    <DateTicket place={place} request={request} />
     <section className={styles.sharePanel} aria-label="Keep or share your date">
       <div className={styles.actions}>
         <Button disabled={!sessionId} onClick={() => signedIn ? setInviteOpen(true) : requestAccess("invite")}>Invite your date</Button>
@@ -109,6 +110,7 @@ export function ChosenDateReveal({ place, sessionId, request, signedIn, onChange
     <div className={styles.venueFacts}><VenueDecisionFacts place={place} request={request} /></div>
     <details className={styles.venueDisclosure}>
       <summary className={styles.textButton}>Venue photos and reviews</summary>
+      <div className={styles.chosenStage}><ChosenPlaceCard place={place} placeId={place.id} showMapLink={false} /></div>
       <VenuePhotos key={place.id} place={place} />
       <VenueDetails place={place} request={request} />
       {sessionId && <ReportVenue placeId={place.id} sessionId={sessionId} />}

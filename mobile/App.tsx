@@ -1,10 +1,10 @@
 import { setStringAsync } from "expo-clipboard";
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import { openAuthSessionAsync } from "expo-web-browser";
 import * as Location from "expo-location";
 import { useEffect, useRef, useState } from "react";
-import { Alert, BackHandler, Linking, Pressable, Share, StatusBar, StyleSheet, Text, View } from "react-native";
+import { Alert, BackHandler, Linking, Platform, Pressable, Share, StatusBar, StyleSheet, Text, View } from "react-native";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { browserScript, readBrowserMessage, type BrowserAction } from "./src/browser-bridge";
@@ -19,6 +19,26 @@ const errorSurface: Surface = { color: "#ffffff", dark: false, chat: false };
 
 type NativeResult = { error?: string; code?: string } & Partial<LocationResult>;
 
+async function shareTicket(id: string, png: string) {
+  const tickets = new Directory(Paths.cache, "date-tickets");
+  tickets.create({ idempotent: true });
+  // Android can return from the chooser before the receiver reads the URI. Reap old files on subsequent shares.
+  const yesterday = Date.now() - 24 * 60 * 60 * 1000;
+  for (const item of tickets.list()) {
+    if (item instanceof File && item.modificationTime && item.modificationTime < yesterday) item.delete();
+  }
+  const file = new File(tickets, `date-${id.replace(":", "-")}.png`);
+  file.create();
+  let shared = false;
+  try {
+    file.write(png, { encoding: "base64" });
+    await shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: "Share date ticket" });
+    shared = true;
+  } finally {
+    if ((!shared || Platform.OS !== "android") && file.exists) file.delete();
+  }
+}
+
 async function runBrowserAction(action: Exclude<BrowserAction, { type: "location" }>): Promise<NativeResult | undefined> {
   if (action.type === "google") {
     const result = await openAuthSessionAsync(`${origin}/auth/native?session=${action.sessionId}`, "adateatlas://auth/google");
@@ -27,6 +47,10 @@ async function runBrowserAction(action: Exclude<BrowserAction, { type: "location
   }
   if (action.type === "copy") {
     if (!await setStringAsync(action.text)) throw new Error("Couldn't copy the link.");
+    return;
+  }
+  if (action.type === "ticket") {
+    await shareTicket(action.id, action.png);
     return;
   }
   if (action.type === "share") {

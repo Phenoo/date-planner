@@ -1,25 +1,26 @@
 "use client";
 
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { applyPageSurface, parsePlannerAppearance, readPlannerAppearance } from "@/lib/planner/page-surface";
-import { useNativeApp } from "./use-native-app";
+import { applyPageSurface, readPlannerAppearance, subscribePlannerAppearance, type PlannerAppearance } from "@/lib/planner/page-surface";
+import { isNativeApp, useNativeApp } from "./use-native-app";
+
+const clientAppearance = () => readPlannerAppearance(isNativeApp() ? "white" : "red");
+const serverAppearance = (): PlannerAppearance => "red";
+
+export function usePlannerAppearance() {
+  return useSyncExternalStore(subscribePlannerAppearance, clientAppearance, serverAppearance);
+}
 
 export function PageSurface() {
   const pathname = usePathname();
   const nativeApp = useNativeApp();
   useLayoutEffect(() => {
-    if (nativeApp) document.documentElement.setAttribute("data-native-app", "true");
+    if (isNativeApp()) document.documentElement.setAttribute("data-native-app", "true");
     else document.documentElement.removeAttribute("data-native-app");
-    const synchronize = () => applyPageSurface(document.documentElement, window.location.pathname, readPlannerAppearance());
-    const onPageShow = () => {
-      const root = document.documentElement;
-      const appearance = root.getAttribute("data-planner-appearance");
-      applyPageSurface(root, window.location.pathname, appearance === null ? readPlannerAppearance() : parsePlannerAppearance(appearance));
-    };
+    const synchronize = () => applyPageSurface(document.documentElement, window.location.pathname, clientAppearance());
     synchronize();
-    window.addEventListener("pageshow", onPageShow);
-    return () => window.removeEventListener("pageshow", onPageShow);
+    return subscribePlannerAppearance(synchronize);
   }, [pathname, nativeApp]);
   return null;
 }

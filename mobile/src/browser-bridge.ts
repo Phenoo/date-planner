@@ -4,16 +4,22 @@ export type BrowserAction =
   | { type: "location"; id: string }
   | { type: "google"; id: string; sessionId: string }
   | { type: "share"; id: string; title?: string; text?: string; url?: string }
+  | { type: "ticket"; id: string; png: string }
   | { type: "copy"; id: string; text: string }
   | { type: "calendar"; id: string; calendar: string };
 
 type BrowserMessage = BrowserAction | { type: "surface"; surface: Surface };
 
+const ticketLimit = 1024 * 1024;
+// PNG signature and IHDR through the 1080 × 1350 dimensions, followed by standard base64.
+const ticketPng = /^iVBORw0KGgoAAAANSUhEUgAABDgAAAVG[A-Za-z0-9+/]+={0,2}$/;
+
 export function readBrowserMessage(raw: string): BrowserMessage | null {
-  if (raw.length > 32000) return null;
+  if (raw.length > ticketLimit) return null;
   try {
     const message: unknown = JSON.parse(raw);
     if (!message || typeof message !== "object" || !("type" in message)) return null;
+    if (message.type !== "ticket" && raw.length > 32000) return null;
     if (message.type === "surface" && "color" in message && typeof message.color === "string") {
       const match = /^rgb\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\s*\)$/.exec(message.color);
       if (!match) return null;
@@ -23,6 +29,9 @@ export function readBrowserMessage(raw: string): BrowserMessage | null {
     }
     if (!("id" in message) || typeof message.id !== "string" || !/^\d{1,16}:\d{1,8}$/.test(message.id)) return null;
     const { id, type } = message;
+    if (type === "ticket" && "png" in message && typeof message.png === "string" && message.png.length % 4 === 0 && ticketPng.test(message.png)) {
+      return { type, id, png: message.png };
+    }
     if (type === "location") return { type, id };
     if (type === "google" && "sessionId" in message && typeof message.sessionId === "string" && /^[a-f0-9]{64}$/.test(message.sessionId)) return { type, id, sessionId: message.sessionId };
     if (type === "copy" && "text" in message && typeof message.text === "string") return { type, id, text: message.text };
@@ -53,8 +62,14 @@ export function browserScript(origin: string) {
     function request(type, data) {
       return new Promise((resolve, reject) => {
         const id = page + ':' + ++sequence;
+        const payload = JSON.stringify({ ...data, type, id });
+        if (payload.length > (type === 'ticket' ? ${ticketLimit} : 32000)) throw new DOMException('This request is too large.', 'DataError');
+        if (type === 'ticket' && (typeof data.png !== 'string' || data.png.length % 4 || !${ticketPng}.test(data.png))) {
+          throw new DOMException('Invalid date ticket.', 'DataError');
+        }
         pending.set(id, { resolve, reject });
-        post({ ...data, type, id });
+        try { window.ReactNativeWebView.postMessage(payload); }
+        catch (error) { pending.delete(id); reject(error); }
       });
     }
     window.addEventListener('dateatlas:native-result', ({ detail }) => {
@@ -67,6 +82,7 @@ export function browserScript(origin: string) {
     });
 
     Object.defineProperty(navigator, 'share', { configurable: true, value: (data) => request('share', data) });
+    window.__dateAtlasShareTicket = png => request('ticket', { png });
     const copy = (text) => request('copy', { text });
     if (navigator.clipboard) navigator.clipboard.writeText = copy;
     else Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });

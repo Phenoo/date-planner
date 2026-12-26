@@ -1,13 +1,36 @@
 html[data-native-app="true"] {
-  --page-surface-bg: #fffaf7;
+  --native-bg: #fffaf7;
+  --native-panel: #fff;
+  --native-ink: #2c2028;
+  --native-muted: #786771;
+  --native-line: #eadfe2;
+  --native-soft: #f8e8ec;
+  --native-accent: #bd1236;
+  --native-brand: #d91335;
   background: var(--page-surface-bg);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  html[data-native-app="true"] { --page-surface-bg: #171318; color-scheme: dark; }
+html[data-native-app="true"][data-native-theme] { --page-surface-bg: var(--native-bg); }
+html[data-native-app="true"][data-native-theme="red"] {
+  --native-bg: #c41034;
+  --native-panel: #9f1030;
+  --native-ink: #fffaf7;
+  --native-muted: #ffe0e6;
+  --native-line: #d6637d;
+  --native-soft: #7d102c;
+  --native-accent: #ffe4b9;
+  color-scheme: dark;
 }
-html[data-native-app="true"][data-native-theme="white"] { --page-surface-bg: #fffaf7; color-scheme: light; }
-html[data-native-app="true"][data-native-theme="dark"] { --page-surface-bg: #171318; color-scheme: dark; }
+html[data-native-app="true"][data-native-theme="dark"] {
+  --native-bg: #171318;
+  --native-panel: #241e26;
+  --native-ink: #fcf0f5;
+  --native-muted: #bba8b4;
+  --native-line: #40343d;
+  --native-soft: #3b222d;
+  --native-accent: #ff7895;
+  color-scheme: dark;
+}
 html[data-native-app="true"] body { background: var(--page-surface-bg); }
 html[data-native-app="true"] :is(button,input,select,textarea) { font-family: inherit; }
 html[data-native-app="true"][data-page-surface] { background: var(--page-surface-bg); }

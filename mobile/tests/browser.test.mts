@@ -28,6 +28,31 @@ test("the native bridge accepts the website palette and calendar, and ignores ot
   assert.equal(readBrowserMessage('{"type":"calendar","id":"1:1","calendar":"BEGIN:VCALENDAR\\r\\nEND:VCALENDAR\\r\\n"}')?.type, "calendar");
 });
 
+test("only date ticket PNGs can cross the bridge above the text limit", async () => {
+  const messages: string[] = [];
+  const origin = "https://adateatlas.com";
+  const window = Object.assign(new EventTarget(), { ReactNativeWebView: { postMessage: (raw: string) => messages.push(raw) } });
+  runInNewContext(browserScript(origin), {
+    location: { origin }, window, navigator: {}, HTMLAnchorElement: class {}, Event, CustomEvent, DOMException,
+    document: { documentElement: {}, addEventListener() {} },
+    MutationObserver: class { observe() {} }, addEventListener() {}, requestAnimationFrame() {},
+  });
+  assert.ok("__dateAtlasShareTicket" in window && typeof window.__dateAtlasShareTicket === "function");
+  const png = "iVBORw0KGgoAAAANSUhEUgAABDgAAAVG" + "A".repeat(50000);
+  const sharing = window.__dateAtlasShareTicket(png);
+  const ticket = readBrowserMessage(messages[0]);
+  assert.ok(ticket?.type === "ticket");
+  assert.equal(ticket.png, png);
+  window.dispatchEvent(new CustomEvent("dateatlas:native-result", { detail: { id: ticket.id } }));
+  await sharing;
+  for (const invalid of ["not an image", "data:image/png;base64," + png, png + "#===", png + "Z", png + "A".repeat(1024 * 1024)]) {
+    await assert.rejects(window.__dateAtlasShareTicket(invalid), { name: "DataError" });
+    assert.equal(readBrowserMessage(JSON.stringify({ ...ticket, png: invalid })), null);
+  }
+  assert.equal(messages.length, 1);
+  assert.equal(readBrowserMessage(JSON.stringify({ type: "share", id: ticket.id, text: png })), null);
+});
+
 test("the status bar follows a white welcome screen covering the red page background", () => {
   const root = { backgroundColor: "rgb(217, 19, 53)" };
   const intro = { backgroundColor: "rgb(255, 255, 255)", parentElement: root, closest: () => null };

@@ -14,7 +14,7 @@ const scenes = {
   games: { asset: "games", alt: "An illustration of a couple laughing over a board game" },
   active: { asset: "active", alt: "An illustration of a couple playing badminton outdoors" },
   together: { asset: "together", alt: "An illustration of a couple walking and chatting together" },
-};
+} as const;
 
 function sceneFor(category: string) {
   const value = category.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[_-]/g, " ");
@@ -30,6 +30,10 @@ function sceneFor(category: string) {
   if (/\b(?:parks?|garden|gardens|beach|nature|outdoors?|picnic|hiking|trail)\b/i.test(value)) return scenes.outdoors;
   if (/\b(?:restaurant|dining|food|bistro|grill|eatery)\b/i.test(value)) return scenes.dining;
   return scenes.together;
+}
+
+export function dateStoryActivity(category = "") {
+  return sceneFor(category).asset;
 }
 
 export function dateStoryVisuals(category = ""): readonly [StoryVisual, StoryVisual, StoryVisual] {

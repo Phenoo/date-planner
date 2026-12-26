@@ -1,0 +1,63 @@
+.ticket {
+  max-width: 360px;
+  margin: 20px auto 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--planner-text, #261014);
+}
+.image, .loading {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  border-radius: 16px;
+  background: #ffdae2;
+  color: #8e0b23;
+}
+.image { display: block; }
+.ticket[data-theme="dark"] :is(.image, .loading) { background: #493340; color: #fff6f3; }
+.loading { display: grid; place-items: center; }
+.actions { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+.actions :is(a, button), .trigger, .details button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 48px;
+  font-size: 14px;
+  font-weight: 650;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+.actions > :first-child:not(span) {
+  flex: 1;
+  background: var(--planner-primary-bg, #d91335);
+  color: var(--planner-primary-text, #fff);
+  border-color: transparent;
+}
+:global(html[data-native-theme="red"]) .ticket {
+  --planner-primary-bg: #fffaf7;
+  --planner-primary-text: #ad0d2a;
+}
+.actions button + a { color: var(--planner-accent, #d91335); }
+.actions :is(a, button):focus-visible, .details button:focus-visible { outline: 2px solid var(--planner-accent, #d91335); outline-offset: 3px; }
+.actions :is(a, button):hover { filter: brightness(.93); }
+.trigger { padding: 10px 20px; color: white; }
+.trigger:only-of-type { margin-top: 16px; }
+.dialog.dialog {
+  --planner-text: var(--native-ink, #261014);
+  --hint: var(--native-muted, #61474e);
+  --planner-primary-bg: #d91335;
+  --planner-primary-text: white;
+  --planner-accent: var(--native-accent, #ad0d2a);
+  width: min(408px, calc(100vw - 24px));
+  padding: 22px 18px;
+  background: var(--native-bg, white);
+  color: var(--native-ink, #261014);
+  color-scheme: light;
+}
+.dialog.dialog h2 { font-size: 24px; line-height: 1.15; margin: 0 32px 0 0; }
+.dialog .ticket { margin: 18px auto 0; }
+.dialog .image, .dialog .loading { max-width: max(220px, 48dvh); margin-inline: auto; }
+.details { display: grid; margin-top: 8px; color: var(--native-accent, #ad0d2a); }
+.details button { border-color: transparent; }

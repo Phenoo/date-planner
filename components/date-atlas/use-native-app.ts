@@ -2,7 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 
-const subscribe = () => () => {};
+function subscribe(notify: () => void) {
+  window.addEventListener("dateatlas:native-ready", notify);
+  return () => window.removeEventListener("dateatlas:native-ready", notify);
+}
 const serverSnapshot = () => false;
 
 export function isNativeApp() {

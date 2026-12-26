@@ -28,7 +28,8 @@ import { selectedWishlistPlaceSchema } from "@/lib/planner/shared-wishlist";
 import { requestGeneration } from "@/lib/planner/generation-client";
 import { retainedGenerationKey, replacementReferenceKey, replacementReferenceSchema } from "@/lib/membership/generation-attempt";
 import { pendingDateReminderKey } from "@/lib/planner/date-reminder-intent";
-import { applyPageSurface, readPlannerAppearance, savePlannerAppearance, type PlannerAppearance } from "@/lib/planner/page-surface";
+import { applyPageSurface, savePlannerAppearance, type PlannerAppearance } from "@/lib/planner/page-surface";
+import { usePlannerAppearance } from "./page-surface";
 import { activePlanKey, clearPlanningContinuations, continuationPath, readPlanningContinuation, retainPlanningContinuation } from "@/lib/planner/planning-continuation";
 import { Homepage } from "./homepage";
 import { useNativeApp } from "./use-native-app";
@@ -170,7 +171,7 @@ export function DateAtlas({
   const [plusOpen, setPlusOpen] = useState(false);
   const [chatSession, setChatSession] = useState(emptyChatSession);
   const [draftReady, setDraftReady] = useState(initialView !== "planner");
-  const [plannerAppearance, setPlannerAppearance] = useState<PlannerAppearance>("red");
+  const plannerAppearance = usePlannerAppearance();
   const [exitOpen, setExitOpen] = useState(false);
   const [exitError, setExitError] = useState("");
   const [result, setResult] = useState<RecommendationResult | null>(null);
@@ -254,7 +255,6 @@ export function DateAtlas({
         });
     Promise.resolve().then(() => {
       if (!active) return;
-      setPlannerAppearance(readPlannerAppearance());
       try {
         const requestedMode = initialView === "planner" ? savedPlannerMode(new URLSearchParams(window.location.search).get("mode")) : null;
         setPlannerMode(requestedMode ?? savedPlannerMode(localStorage.getItem(plannerModeKey)));
@@ -555,11 +555,6 @@ export function DateAtlas({
     const timer = window.setTimeout(() => { setToast(""); setFeedbackState(null); }, 6000);
     return () => clearTimeout(timer);
   }, [toast, toastRevision]);
-  function changePlannerAppearance(appearance: PlannerAppearance) {
-    setPlannerAppearance(appearance);
-    savePlannerAppearance(appearance);
-    applyPageSurface(document.documentElement, window.location.pathname, appearance);
-  }
   function persistDraftAndNavigate(path: string) {
     const owner = getBrowserAuth()?.currentUser;
     const flow = new URLSearchParams(window.location.search).get("flow") ?? "direct";
@@ -1130,7 +1125,7 @@ export function DateAtlas({
   const planning = view === "planner";
   const themedJourney = planning || view === "results";
   const quickStart = nativeApp && plannerStep === 0 && !editingPlan && chatSession.answered.length === 0;
-  if (!authReady) return <PlannerLoadingScreen context={initialView === "home" ? "home" : "planner"} theme={initialView === "planner" ? plannerAppearance : "red"} />;
+  if (!authReady) return <PlannerLoadingScreen context={initialView === "home" ? "home" : "planner"} theme={nativeApp || initialView === "planner" ? plannerAppearance : "red"} />;
   if (initialView === "planner" && !draftReady) return <PlannerInitializing theme={plannerAppearance} />;
   const authenticatedLayout = appNavigation && !planning && view !== "results";
   return (
@@ -1153,7 +1148,7 @@ export function DateAtlas({
           {planning ? (
             <div className={plannerStyles.controls}>
               <div className={plannerStyles.switch} role="group" aria-label="Planner appearance">
-                {(["white", "red", "dark"] as const).map((appearance) => <button type="button" key={appearance} aria-pressed={plannerAppearance === appearance} onClick={() => changePlannerAppearance(appearance)}>{appearance === "white" ? "White" : appearance === "red" ? "Red" : "Dark"}</button>)}
+                {(["white", "red", "dark"] as const).map((appearance) => <button type="button" key={appearance} aria-pressed={plannerAppearance === appearance} onClick={() => savePlannerAppearance(appearance)}>{appearance === "white" ? "White" : appearance === "red" ? "Red" : "Dark"}</button>)}
               </div>
               <AlertDialog open={exitOpen} onOpenChange={(open) => { setExitOpen(open); if (open) setExitError(""); }}>
                 <AlertDialogTrigger asChild>

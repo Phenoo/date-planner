@@ -11,6 +11,7 @@ import { calendarLabel, clockLabel, timeMinutes } from "@/lib/planner/schedule";
 import type { NearbyResult } from "@/lib/maps/schema";
 import type { DatePlan, PlanRequest } from "@/lib/planner/schema";
 import { money } from "@/lib/utils";
+import { DateTicketButton } from "./date-ticket";
 import { VenueDetails } from "./venue-details";
 import { VenuePhotos } from "./venue-photos";
 import { VenueDecisionFacts } from "./venue-decision-facts";
@@ -101,13 +102,13 @@ export function CinematicReveal({ place, request, catalogPlan, busy, error, reje
   function move(next: number) { setChapter(Math.max(0, Math.min(chapterNames.length - 1, next))); }
   function keyDown(event: KeyboardEvent<HTMLElement>) {
     if (!introComplete) return;
-    if (event.target instanceof Element && event.target.closest("button,a,input,summary")) return;
+    if (event.target instanceof Element && event.target.closest('button,a,input,summary,textarea,[role="dialog"]')) return;
     if (event.key === "ArrowRight") { event.preventDefault(); move(chapter + 1); }
     if (event.key === "ArrowLeft") { event.preventDefault(); move(chapter - 1); }
   }
   if (busy) return <GeneratingScreen stage={loadingStage ?? "Finding one different place, with your preferences intact"} theme="red" onCancel={onCancelGeneration} />;
   return <main ref={screen} className={styles.screen} data-chapter={chapter} aria-label="Your one perfect pick" onKeyDown={keyDown}
-    onPointerDown={(event) => { if (introComplete && !(event.target instanceof Element && event.target.closest("button,a,input,summary"))) pointer.current = { x: event.clientX, y: event.clientY }; }}
+    onPointerDown={(event) => { if (introComplete && !(event.target instanceof Element && event.target.closest('button,a,input,summary,textarea,[role="dialog"]'))) pointer.current = { x: event.clientX, y: event.clientY }; }}
     onPointerUp={(event) => { const start = pointer.current; pointer.current = null; if (start && Math.abs(event.clientX - start.x) > 70 && Math.abs(event.clientX - start.x) > Math.abs(event.clientY - start.y) * 1.5) move(chapter + (event.clientX < start.x ? 1 : -1)); }} onPointerCancel={() => { pointer.current = null; }}>
     <RejectionDialog open={rejectOpen} onOpenChange={setRejectOpen} radius={Math.max(1, Math.floor(request.maxDistance / 2))} onConfirm={rejectPick} />
     <div className={styles.backdrop} aria-hidden="true"><div className={styles.morph} /><svg viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice"><path d="M-80 710C280 900 760 700 540 400S180 70 500 90 1070 290 1320 70" /></svg><span>together.</span></div>
@@ -122,6 +123,7 @@ export function CinematicReveal({ place, request, catalogPlan, busy, error, reje
         {chapter >= 1 && <div className={styles.place}>
           <div className={styles.photo}>{place.photo && !photoFailed ? <><Image src={place.photo.url} alt={catalogPlan ? "Illustrative date atmosphere" : `A view of ${place.name}`} fill unoptimized loading="eager" fetchPriority="high" sizes="(max-width:700px) 90vw, 52vw" onError={() => setPhotoFailed(true)} /><div className={styles.photoCredit}>{catalogPlan && <span>{catalogPlan.demo ? "Demonstration · illustrative photography" : "Illustrative photography"}</span>}{place.photo.authors.map((author, index) => author.url ? <a key={index} href={author.url} target="_blank" rel="noreferrer">Photo: {author.name}</a> : <span key={index}>Photo: {author.name}</span>)}</div></> : <div className={styles.poster}><span>YOUR NEXT GOOD STORY</span><strong>{place.name.charAt(0)}</strong><span>{catalogPlan?.demo ? "DEMONSTRATION EXPERIENCE" : "A REAL PLACE. A NEW POSSIBILITY."}</span></div>}</div>
           <div className={styles.placeName}><span>{place.category} · {request.city}</span><h2>{place.name}</h2>{place.details?.rating !== undefined && <small>{place.details.rating.toFixed(1)} / 5 · {place.details.reviewCount ?? 0} Google reviews</small>}</div>
+          <DateTicketButton place={place} request={request} plan={catalogPlan} />
           {chapter === 1 && <VenueDecisionFacts place={place} request={request} plan={catalogPlan} />}{chapter === 1 && !catalogPlan && <VenueReview place={place} />}
         </div>}
         {chapter === 0 && <div className={styles.companion} aria-hidden="true"><span className={styles.companionHalo} /><AtlasCompanion pose="discover" theme="red" lively reactionKey={chapter} width="100%" height="100%" /></div>}

@@ -10,6 +10,7 @@ import nativeStyles from "@/components/date-atlas/native-app.module.css";
 export function Dialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   title,
   description,
   className,
@@ -17,6 +18,7 @@ export function Dialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   title: string;
   description?: string;
   className?: string;
@@ -27,7 +29,7 @@ export function Dialog({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
-        <DialogPrimitive.Content className={cn("dialog-content", nativeApp && `${nativeStyles.surface} ${nativeStyles.nativeDialog}`, className)}>
+        <DialogPrimitive.Content onCloseAutoFocus={onCloseAutoFocus} className={cn("dialog-content", nativeApp && `${nativeStyles.surface} ${nativeStyles.nativeDialog}`, className)}>
           <DialogPrimitive.Title className="sr-only">
             {title}
           </DialogPrimitive.Title>

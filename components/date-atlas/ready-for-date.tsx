@@ -30,8 +30,8 @@ export function ReadyForDate({ place, request, plan, children, compact = false }
       <h2>{place.name}</h2>
       <p className={styles.when}>{request.date ? calendarLabel(request.date) : "Choose a day"} · {request.startTime ? clockLabel(timeMinutes(request.startTime)) : "Choose a time"}<br /><small>{request.guests} people</small></p>
       <VenueDecisionFacts place={place} request={request} plan={plan} />
-      <p className={styles.address}>{place.address}</p>
     </>}
+    <p className={styles.address}>{place.address}</p>
     <div className={styles.actions}><a href={place.mapsUrl} target="_blank" rel="noreferrer">Get directions ↗</a>{phone && <a href={`tel:${phone}`}>Call the venue ↗</a>}{booking && <a href={booking} target="_blank" rel="noreferrer">Check booking options ↗</a>}<button type="button" onClick={saveCalendar}>Add to calendar ↗</button></div>
     {!compact && !booking && <p className={styles.booking}>A booking link isn’t available. Contact the venue through its Maps listing.</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}

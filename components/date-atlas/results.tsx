@@ -33,6 +33,7 @@ import { GeneratingScreen } from "./generating-screen";
 import { searchFeedback } from "@/lib/planner/search-feedback";
 import type { PlannerQuestionId } from "@/lib/planner/questions";
 import { CinematicReveal } from "./cinematic-reveal";
+import { DateTicket } from "./date-ticket";
 import { ReadyForDate } from "./ready-for-date";
 import { catalogPlace } from "@/lib/planner/readiness";
 import { Dialog } from "@/components/ui/dialog";
@@ -379,6 +380,7 @@ export function Results({
           <ChevronDown size={15} />
         </Button>
       </div>
+      <DateTicket place={catalogPlace(plan)} request={plan.request} plan={plan} disabled={changing} />
       <ReadyForDate place={catalogPlace(plan)} request={plan.request} plan={plan}><div className="share-actions"><Button disabled={changing} onClick={() => onShare(plan)}>Invite your date</Button>{!signedIn && <Button variant="outline" disabled={changing} onClick={() => onSave(plan)}>Save this date</Button>}<Button variant="outline" disabled={changing} onClick={() => void onRegenerate(plan.request, { excludeIds: plan.activities.map((activity) => activity.experience.id) })}>Show another option</Button></div></ReadyForDate>
       <div className={`data-notice ${plan.demo ? "demo-notice" : ""}`}>
         <Info size={17} />
