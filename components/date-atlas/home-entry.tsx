@@ -48,7 +48,7 @@ export function HomeEntry() {
   }, []);
   const returning = params.has("plan") || params.has("auth") || params.has("oobCode");
 
-  if (nativeApp || signedIn || ready || returning || completedIntro) return <DateAtlas />;
+  if (nativeApp || signedIn || ready || returning || completedIntro) return <DateAtlas allowNativeOnboarding={nativeApp && !returning} />;
   if (completedIntro === null) return <HomeEntryFallback />;
   return <Preloader onContinue={continueToHome} />;
 }

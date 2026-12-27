@@ -6,6 +6,7 @@ import { countryCitiesSchema, manualCitySuggestions, type CountryCities } from "
 import type { Coordinates } from "@/lib/maps/schema";
 import { BrowserLocationFailure, getBrowserCoordinates } from "@/lib/maps/client-location";
 import { LocationPermissionHelp } from "./location-permission-help";
+import { isNativeApp } from "./use-native-app";
 import styles from "./nearby-cities.module.css";
 
 type State = { key: string; status: "ready"; data: CountryCities } | { key: string; status: "error" };
@@ -66,7 +67,7 @@ export function ManualCityPicker({ country, city, countryHint, onCountryChange, 
     const session = geoSession.current;
     session.active = true;
     const version = session.version;
-    if (navigator.permissions) void navigator.permissions.query({ name: "geolocation" }).then((permission) => {
+    if (!isNativeApp() && navigator.permissions) void navigator.permissions.query({ name: "geolocation" }).then((permission) => {
       if (session.active && version === session.version && permission.state === "granted") locate(true);
     }).catch(() => {});
     return () => { session.active = false; session.version++; session.controller?.abort(); session.controller = null; session.pending = false; };

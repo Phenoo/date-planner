@@ -11,6 +11,7 @@ test("date tickets select artwork for provider categories and catalog activities
   const examples: [string, string, DateTicketActivity][] = [
     ["Italian restaurant", "The Garden Table", "dining"],
     ["Coffee_shop", "Sunny Days", "coffee"],
+    ["Cafe", "Dice & Cards Board Game Café", "games"],
     ["Cocktail bar", "Art House", "nightlife"],
     ["Movie theater", "The Park", "cinema"],
     ["Performing arts theater", "The Stage", "music"],

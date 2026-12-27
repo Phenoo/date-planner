@@ -14,22 +14,34 @@ import { PlacePhoto, PhotoCredit } from "./place-photo";
 import type { PlannerMode } from "@/lib/planner/intake";
 import type { SavedRecipe } from "@/lib/planner/saved";
 import { NativeDiscovery } from "./native-discovery";
+import { NativeOnboarding } from "./native-onboarding";
+import { prioritizeMood, type OnboardingMood } from "@/lib/planner/native-onboarding";
 
 type Place = NearbyResult["places"][number];
 type Destination = { city: string; country: string; coordinates?: Coordinates };
 const serverLocationSupport = () => false;
 
-export function PlaceDiscovery({ city, country, onPlan, onPlanNearby, recipes, onOpenRecipe, ownerId = null, onAuth = () => {}, onPlus = () => {}, onResume }: Destination & { recipes: SavedRecipe[]; onOpenRecipe: (recipe: SavedRecipe) => void; onPlan: (mode?: PlannerMode, destination?: Destination) => void; onPlanNearby: (place: Place, destination: Destination) => void; ownerId?: string | null; onAuth?: () => void; onPlus?: () => void; onResume?: () => void }) {
+export function PlaceDiscovery({
+  city, country, onPlan, onPlanNearby, recipes, onOpenRecipe, ownerId = null, onAuth = () => {}, onPlus = () => {}, onResume, onboarding, onNativeCityChange,
+}: Destination & {
+  onboarding: boolean;
+  onNativeCityChange?: (city: Pick<Destination, "city" | "country">) => void;
+  recipes: SavedRecipe[];
+  onOpenRecipe: (recipe: SavedRecipe) => void;
+  onPlan: (mode?: PlannerMode, destination?: Destination) => void;
+  onPlanNearby: (place: Place, destination: Destination) => void;
+  ownerId?: string | null;
+  onAuth?: () => void;
+  onPlus?: () => void;
+  onResume?: () => void;
+}) {
   const nativeApp = useNativeApp();
   const [destination, setDestination] = useState<Destination>({ city, country });
   const nativeLocation = useSyncExternalStore(subscribeNativeLocation, nativeLocationSupport, serverLocationSupport);
-  const [locationReady, setLocationReady] = useState(false);
-  const [locationRevision, setLocationRevision] = useState(0);
+  const [mood, setMood] = useState<OnboardingMood | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
   const locationController = useRef<AbortController | null>(null);
-  const locationPending = useRef(false);
-  const manualLocation = useRef(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [data, setData] = useState<CityDiscoveryResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -45,47 +57,26 @@ export function PlaceDiscovery({ city, country, onPlan, onPlanNearby, recipes, o
   const emptyHeading = useRef<HTMLHeadingElement>(null);
   const focusEmpty = useRef(false);
 
-  useEffect(() => {
-    if (nativeLocation === null) return;
-    const controller = new AbortController();
-    locationController.current = controller;
-    locationPending.current = nativeLocation && !manualLocation.current;
-    void Promise.resolve().then(async () => {
-      if (controller.signal.aborted) return;
-      if (nativeLocation && !manualLocation.current) {
-        setLocationReady(false); setLocating(true); setLoading(true); setLocationMessage("");
-        try {
-          const coordinates = await getBrowserCoordinates(controller.signal);
-          const detected = await resolveLocation(coordinates, controller.signal);
-          if (controller.signal.aborted) return;
-          seen.current = [];
-          setDestination({ city: detected.location.city, country: detected.location.country, coordinates });
-        } catch (failure) {
-          if (controller.signal.aborted) return;
-          setDestination(previous => ({ city: previous.city, country: previous.country }));
-          setLocationMessage(failure instanceof Error ? failure.message : "Your location couldn't be found. Choose a city manually.");
-        }
-      }
-      if (!controller.signal.aborted) { locationPending.current = false; setLocationReady(true); setLocating(false); }
-    });
-    return () => { controller.abort(); };
-  }, [nativeLocation, locationRevision]);
+  useEffect(() => () => {
+    locationController.current?.abort();
+    locationController.current = null;
+  }, []);
 
   useEffect(() => {
-    if (!locationReady || locationPending.current) return;
+    if (onboarding) return;
     const controller = new AbortController();
     void (async () => {
       try {
         await planningToken(controller.signal);
-        const response = await plannerFetch("/api/discover-places", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...destination, excludeIds: seen.current.slice(-60) }), cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
+        const response = await plannerFetch("/api/discover-places", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...destination, ...(mood ? { mood } : {}), excludeIds: seen.current.slice(-60) }), cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
         const result = cityDiscoveryResultSchema.parse(await readPlanningResponse(response, () => {}));
-        if (!controller.signal.aborted) { setData(result); setIndex(0); }
+        if (!controller.signal.aborted) { setData(mood ? { ...result, places: prioritizeMood(result.places, mood) } : result); setIndex(0); }
       } catch (failure) {
         if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Places couldn’t be loaded. Please try again.");
       } finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => { controller.abort(); pointer.current = null; };
-  }, [destination, batch, locationReady]);
+  }, [destination, batch, onboarding, mood]);
 
   const place = data?.places[index];
   useEffect(() => {
@@ -93,12 +84,42 @@ export function PlaceDiscovery({ city, country, onPlan, onPlanNearby, recipes, o
   }, [data, place, loading]);
   const cardStyle: CSSProperties & { "--drag-x": string; "--drag-rotate": string } = { "--drag-x": `${drag}px`, "--drag-rotate": `${drag / 18}deg`, transform: "translateX(var(--drag-x)) rotate(var(--drag-rotate))", transition: dragging ? "none" : undefined };
   function loadMore() { setLoading(true); setError(""); setData(null); setLeaving(null); setDrag(0); setBatch(value => value + 1); }
-  function useMyLocation() {
-    manualLocation.current = false;
-    seen.current = [];
-    setLocationReady(false); setLocating(true); setLoading(true); setError(""); setData(null); setLeaving(null); setDrag(0);
-    setLocationOpen(false); setLocationRevision(value => value + 1);
+  function cancelLocation() {
+    locationController.current?.abort();
+    locationController.current = null;
+    setLocating(false);
+    setLocationMessage("");
   }
+
+  function chooseDestination(next: Destination, selected: OnboardingMood | null = null) {
+    cancelLocation();
+    seen.current = [];
+    setLocationOpen(false);
+    setLoading(true); setError(""); setData(null); setLeaving(null); setDrag(0);
+    setMood(selected);
+    setDestination(next);
+    onNativeCityChange?.({ city: next.city, country: next.country });
+  }
+
+  async function locate(selected: OnboardingMood | null) {
+    if (!nativeLocation || locationController.current) return;
+    const controller = new AbortController();
+    locationController.current = controller;
+    setLocating(true); setLocationMessage(""); setLocationOpen(false);
+    try {
+      const coordinates = await getBrowserCoordinates(controller.signal);
+      const detected = await resolveLocation(coordinates, controller.signal);
+      if (controller.signal.aborted) return;
+      locationController.current = null;
+      chooseDestination({ city: detected.location.city, country: detected.location.country, coordinates }, selected);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      locationController.current = null;
+      setLocating(false);
+      setLocationMessage(failure instanceof Error ? failure.message : "Your location couldn't be found. Choose a city manually.");
+    }
+  }
+
   function choose(action: "pass" | "plan") { if (!place || leaving) return; pointer.current = null; setDragging(false); setLeaving(action); }
   function finishSwipe() {
     if (!place || !leaving) return;
@@ -132,13 +153,22 @@ export function PlaceDiscovery({ city, country, onPlan, onPlanNearby, recipes, o
     else setDrag(0);
   }
 
+  if (onboarding) return <NativeOnboarding
+    onLocate={locate}
+    onCancelLocation={cancelLocation}
+    onChooseCity={(city, country, selected) => chooseDestination({ city, country }, selected)}
+    locating={locating}
+    locationError={locationMessage}
+    locationAvailable={nativeLocation === true}
+  />;
+
   const locationDialog = (
     <Dialog open={locationOpen} onOpenChange={setLocationOpen} title="Where would you like to explore?" description="Choose any city. We’ll find real places around its centre.">
-      <form key={`${destination.city}:${destination.country}`} className={styles.locationForm} onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); const city = String(fields.get("city") ?? "").trim(); const country = String(fields.get("country") ?? "").trim(); if (city.length < 2 || country.length < 2) return; locationController.current?.abort(); locationPending.current = false; manualLocation.current = true; seen.current = []; setLocationReady(true); setLocating(false); setLocationMessage(""); setLoading(true); setError(""); setData(null); setLeaving(null); setDrag(0); setDestination({ city, country }); setLocationOpen(false); }}>{nativeLocation && <Button type="button" variant="outline" disabled={locating} onClick={useMyLocation}><MapPin size={16} aria-hidden="true" />{locating ? "Finding your location…" : "Use my location"}</Button>}<label>City<input required minLength={2} maxLength={80} name="city" defaultValue={destination.city} autoComplete="address-level2" /></label><label>Country<input required minLength={2} maxLength={80} name="country" defaultValue={destination.country} autoComplete="country-name" /></label><Button type="submit">Show me places<ArrowRight size={16} aria-hidden="true" /></Button></form>
+      <form key={`${destination.city}:${destination.country}`} className={styles.locationForm} onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); const city = String(fields.get("city") ?? "").trim(); const country = String(fields.get("country") ?? "").trim(); if (city.length < 2 || country.length < 2) return; chooseDestination({ city, country }); }}>{nativeLocation && <Button type="button" variant="outline" disabled={locating} onClick={() => void locate(null)}><MapPin size={16} aria-hidden="true" />{locating ? "Finding your location…" : "Use my location"}</Button>}<label>City<input required minLength={2} maxLength={80} name="city" defaultValue={destination.city} autoComplete="address-level2" /></label><label>Country<input required minLength={2} maxLength={80} name="country" defaultValue={destination.country} autoComplete="country-name" /></label><Button type="submit">Show me places<ArrowRight size={16} aria-hidden="true" /></Button></form>
     </Dialog>
   );
   if (nativeApp) return <>
-    <NativeDiscovery recipes={recipes} onOpenRecipe={onOpenRecipe} data={data} destination={destination} loading={loading} locating={locating} error={error} locationMessage={locationMessage} ownerId={ownerId} onLocation={() => setLocationOpen(true)} onReload={() => { seen.current = [...new Set([...seen.current, ...(data?.places.map(place => place.id) ?? [])])].slice(-60); loadMore(); }} onPlan={mode => onPlan(mode, destination)} onPlanPlace={onPlanNearby} onResume={onResume} onAuth={onAuth} onPlus={onPlus} />
+    <NativeDiscovery recipes={recipes} onOpenRecipe={onOpenRecipe} data={locating ? null : data} destination={destination} loading={loading || locating} locating={locating} error={error} locationMessage={locationMessage} ownerId={ownerId} onLocation={() => setLocationOpen(true)} onReload={() => { seen.current = [...new Set([...seen.current, ...(data?.places.map(place => place.id) ?? [])])].slice(-60); loadMore(); }} onPlan={mode => onPlan(mode, destination)} onPlanPlace={onPlanNearby} onResume={onResume} onAuth={onAuth} onPlus={onPlus} />
     {locationDialog}
   </>;
 
@@ -149,7 +179,7 @@ export function PlaceDiscovery({ city, country, onPlan, onPlanNearby, recipes, o
     {nativeApp && <Button className={styles.planButton} onClick={() => onPlan()}>Plan a date<ArrowRight size={16} aria-hidden="true" /></Button>}
     <p className="sr-only" aria-live="polite" aria-atomic="true">{place ? `${place.name}. ${place.category}. Place ${index + 1} of ${data?.places.length}.` : !loading && !error ? "End of this collection. Find more places or change city." : ""}</p>
     <div className={styles.discovery} aria-busy={loading}>
-      {loading ? <div className={styles.loading} role="status"><div className={styles.skeleton} aria-hidden="true" /><span>{!locationReady && nativeLocation ? "Finding your location…" : `Finding good places in ${destination.city}…`}</span></div> : error ? <div className={styles.empty}><MapPin size={32} aria-hidden="true" /><h2>A little connection hiccup.</h2><p role="alert">{error}</p><Button onClick={loadMore}>Try again<RotateCcw size={16} aria-hidden="true" /></Button><button type="button" className={styles.textButton} onClick={() => setLocationOpen(true)}>Choose another city</button></div> : place ? <>
+      {loading ? <div className={styles.loading} role="status"><div className={styles.skeleton} aria-hidden="true" /><span>{locating ? "Finding your location…" : `Finding good places in ${destination.city}…`}</span></div> : error ? <div className={styles.empty}><MapPin size={32} aria-hidden="true" /><h2>A little connection hiccup.</h2><p role="alert">{error}</p><Button onClick={loadMore}>Try again<RotateCcw size={16} aria-hidden="true" /></Button><button type="button" className={styles.textButton} onClick={() => setLocationOpen(true)}>Choose another city</button></div> : place ? <>
         <div className={styles.stack}>
           {data?.places.slice(index + 1, index + 3).reverse().map((next, offset, items) => <div key={next.id} className={styles.backCard} style={{ transform: `translateY(${(items.length - offset) * 9}px) rotate(${offset === 0 ? -4 : 3}deg) scale(${1 - (items.length - offset) * .035})` }} aria-hidden="true"><PlacePhoto place={next} /></div>)}
           <article key={place.id} className={`${styles.card} ${leaving === "pass" ? styles.pass : leaving === "plan" ? styles.plan : ""}`} style={cardStyle} aria-label={place.name} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={() => { pointer.current = null; setDragging(false); setDrag(0); }} onAnimationEnd={event => { if (event.target === event.currentTarget && leaving) finishSwipe(); }}>

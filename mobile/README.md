@@ -20,7 +20,7 @@ Google sign-in uses a system authentication browser and returns to the app throu
 
 Rebuild the native app after installing `expo-web-browser` and `expo-location`. Deploy the website’s native-auth page and API together, and deploy the Firestore TTL configuration for `nativeAuthSessions`. Older app builds keep Google hidden until they support the return flow.
 
-Home requests foreground location permission and searches near the device’s coordinates. Location updates stop after the first fix, cancellation or timeout. Denial keeps manual city search available. Coordinates remain in view memory and are not saved. All app screens omit the bottom safe-area inset while retaining top and side insets. The mobile home omits the logo header and footer links; planner controls remain available.
+On first launch, people can pick a mood and preview a sample date or skip to choosing a city. Only tapping “Use my location” requests foreground location permission. Location updates stop after the first fix, cancellation or timeout. Manual city search stays available after denial. Home remembers the city and country on this device. Exact coordinates stay in memory for the current search. All app screens omit the bottom safe-area inset while retaining top and side insets. The mobile home omits the logo header and footer links; planner controls remain available.
 
 ## Isolated review
 

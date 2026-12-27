@@ -74,6 +74,7 @@ test("authenticated city discovery reuses real Google quality filters and fails 
   const previousKey = process.env.GOOGLE_MAPS_SERVER_KEY;
   let candidates = [providerPlace("qualifying", 3.76), providerPlace("five", 5), providerPlace("boundary", 3.75), providerPlace("low", 3.7), { ...providerPlace("unrated"), rating: undefined }, providerPlace("closed", 4.9, "CLOSED_PERMANENTLY"), providerPlace("blocked"), providerPlace("excluded"), providerPlace("distant", 4.8, "OPERATIONAL", 52.5)];
   let searchesFail = false;
+  let textSearchFails = false;
   let photoFails = false;
   let unsafeSource: "script" | "secret" | null = null;
   const googleRequests: { url: URL; init: RequestInit }[] = [];
@@ -81,6 +82,10 @@ test("authenticated city discovery reuses real Google quality filters and fails 
     const url = new URL(String(input));
     googleRequests.push({ url, init });
     if (url.hostname === "maps.googleapis.com" && url.pathname === "/maps/api/geocode/json") return Response.json({ status: "OK", results: [{ address_components: [], geometry: { location: { lat: 51.5, lng: -0.12 } } }] });
+    if (url.hostname === "places.googleapis.com" && url.pathname === "/v1/places:searchText") {
+      if (textSearchFails) return Response.json({}, { status: 503 });
+      return Response.json({ places: [providerPlace("target"), providerPlace("low-target", 3.75), providerPlace("blocked"), providerPlace("excluded")] });
+    }
     if (url.hostname === "places.googleapis.com" && url.pathname === "/v1/places:searchNearby") {
       if (searchesFail) return Response.json({ error: "Provider unavailable" }, { status: 503 });
       return Response.json({ places: candidates.map((candidate) => unsafeSource ? { ...candidate, photos: candidate.photos.map((photo) => ({ ...photo, googleMapsUri: unsafeSource === "script" ? "javascript:alert(1)" : "https://www.google.com/maps/?key=fixture-private-maps-key" })) } : candidate) });
@@ -139,6 +144,7 @@ test("authenticated city discovery reuses real Google quality filters and fails 
       assert.equal(geocode?.url.searchParams.get("address"), "London, United Kingdom");
       const searches = googleRequests.filter(({ url }) => url.pathname === "/v1/places:searchNearby");
       assert.equal(searches.length, 4);
+      assert.ok(!googleRequests.some(({ url }) => url.pathname === "/v1/places:searchText"));
       assert.equal(JSON.parse(String(searches[0].init.body)).rankPreference, "POPULARITY");
       assert.equal(JSON.parse(String(searches[0].init.body)).locationRestriction.circle.radius, 25000);
       assert.ok(!googleRequests.some(({ init }) => new Headers(init.headers).has("Authorization")));
@@ -152,6 +158,38 @@ test("authenticated city discovery reuses real Google quality filters and fails 
       assert.equal(response.status, 200);
       const data = cityDiscoveryResultSchema.parse(await response.json());
       assert.deepEqual(data.places.map((place) => place.id), ["qualifying", "five", "excluded"]);
+    });
+
+    await t.test("each onboarding mood uses one fixed text search with nearby fallbacks and the same quality filters", async () => {
+      for (const [mood, query] of Object.entries({ pottery: "pottery studios", outdoors: "picnic parks", dining: "restaurants", games: "board game cafés" })) {
+        const before = googleRequests.length;
+        const coordinates = mood === "outdoors" ? { lat: 51.501, lng: -0.121 } : undefined;
+        const response = await POST(request({ city: "London", country: "United Kingdom", coordinates, mood, excludeIds: ["excluded"] }, "anonymous"));
+        assert.equal(response.status, 200);
+        const data = cityDiscoveryResultSchema.parse(await response.json());
+        assert.deepEqual(data.places.map((place) => place.id).sort(), ["five", "qualifying", "target"]);
+        const searches = googleRequests.slice(before).filter(({ url }) => url.pathname.startsWith("/v1/places:search"));
+        assert.equal(searches.length, 3);
+        assert.equal(searches.filter(({ url }) => url.pathname === "/v1/places:searchNearby").length, 2);
+        const text = searches.find(({ url }) => url.pathname === "/v1/places:searchText");
+        const nearby = searches.find(({ url }) => url.pathname === "/v1/places:searchNearby");
+        assert.ok(text && nearby);
+        assert.equal(JSON.parse(String(text.init.body)).textQuery, `${query} in London, United Kingdom`);
+        assert.deepEqual(JSON.parse(String(text.init.body)).locationBias, JSON.parse(String(nearby.init.body)).locationRestriction);
+        for (const { init } of searches) {
+          assert.doesNotMatch(new Headers(init.headers).get("X-Goog-FieldMask") ?? "", /reviews|outdoorSeating|dineIn|servesBrunch|servesCocktails|liveMusic|reservable/);
+        }
+      }
+    });
+
+    await t.test("nearby venues remain available if the mood search fails", async () => {
+      textSearchFails = true;
+      const response = await POST(request({ city: "London", country: "United Kingdom", mood: "pottery" }));
+      textSearchFails = false;
+      assert.equal(response.status, 200);
+      const data = cityDiscoveryResultSchema.parse(await response.json());
+      assert.deepEqual(data.places.map((place) => place.id), ["qualifying", "five", "excluded"]);
+      assert.ok(data.warnings?.length);
     });
 
     await t.test("device coordinates drive nearby searches directly instead of geocoding the city centre", async () => {
@@ -183,6 +221,7 @@ test("authenticated city discovery reuses real Google quality filters and fails 
     await t.test("invalid, oversized and rate-limited requests never reach Google", async () => {
       const before = googleRequests.length;
       assert.equal((await POST(request({ city: "", country: "United Kingdom" }))).status, 400);
+      assert.equal((await POST(request({ city: "London", country: "United Kingdom", mood: "arbitrary search" }))).status, 400);
       assert.equal((await POST(request({ city: "London", country: "United Kingdom", excludeIds: Array(61).fill("fixture") }))).status, 400);
       assert.equal((await POST(request("{"))).status, 400);
       assert.equal((await POST(request(" ".repeat(18001)))).status, 413);

@@ -20,6 +20,7 @@ function activityFor(value: string): DateTicketActivity {
 
 export function dateTicketActivity(category = "", name = ""): DateTicketActivity {
   const activity = activityFor(category);
+  if ((activity === "coffee" || activity === "dining" || activity === "together") && /\bboard[ -]games?\b/i.test(category + " " + name)) return "games";
   if (!name) return activity;
   if (activity === "together") return activityFor(name);
 

@@ -3,7 +3,7 @@ import { coordinatesSchema, locationResponseSchema } from "./schema";
 import type { NearbySearch } from "./schema";
 
 export function discoveryQuery(request: Pick<NearbySearch, "city" | "country" | "area" | "locationScope">) {
-  return request.locationScope === "city" ? `${request.city}, ${request.country}` : `${request.area}, ${request.city}, ${request.country}`;
+  return request.locationScope === "city" || request.area === request.city ? `${request.city}, ${request.country}` : `${request.area}, ${request.city}, ${request.country}`;
 }
 
 export const geocodeResponseSchema = z.object({

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import { BrowserLocationFailure, getBrowserCoordinates, resolveLocation } from "@/lib/maps/client-location";
 import type { DetectedLocation } from "@/lib/maps/schema";
+import { isNativeApp } from "./use-native-app";
 import styles from "./chat-location-suggestion.module.css";
 
 export function ChatLocationSuggestion({ disabled, onSelect, onManual }: {
@@ -42,7 +43,7 @@ export function ChatLocationSuggestion({ disabled, onSelect, onManual }: {
     const current = session.current;
     current.active = true;
     const version = current.version;
-    if (navigator.permissions?.query) void navigator.permissions.query({ name: "geolocation" }).then((permission) => {
+    if (!isNativeApp() && navigator.permissions?.query) void navigator.permissions.query({ name: "geolocation" }).then((permission) => {
       if (current.active && current.version === version && permission.state === "granted") locate();
     }).catch(() => {});
     return () => { current.active = false; current.version++; current.controller?.abort(); current.controller = null; };

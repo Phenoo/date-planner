@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { onboardingMoods } from "../planner/native-onboarding";
 import { citySearchSchema } from "./cities";
 import { coordinatesSchema, nearbyPlaceSchema, nearbyResultSchema } from "./schema";
 import { hasQualifyingGoogleRating } from "./recommendation-quality";
 
 export const cityDiscoverySearchSchema = citySearchSchema.extend({
+  mood: z.enum(onboardingMoods).optional(),
   coordinates: coordinatesSchema.optional(),
   excludeIds: z.array(z.string().trim().min(1).max(200)).max(60).default([]),
 }).strict();

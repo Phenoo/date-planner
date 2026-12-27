@@ -32,7 +32,8 @@ import { applyPageSurface, savePlannerAppearance, type PlannerAppearance } from 
 import { usePlannerAppearance } from "./page-surface";
 import { activePlanKey, clearPlanningContinuations, continuationPath, readPlanningContinuation, retainPlanningContinuation } from "@/lib/planner/planning-continuation";
 import { Homepage } from "./homepage";
-import { useNativeApp } from "./use-native-app";
+import { isNativeApp, useNativeApp } from "./use-native-app";
+import { nativeOnboardingKey, readNativeOnboarding, saveNativeCity, type NativeOnboardingState } from "@/lib/planner/native-onboarding";
 import { cityTimeZone } from "@/lib/maps/destination-time-zone";
 import { NativeQuickPlan } from "./native-quick-plan";
 import { NativeAppHeader, NativeAppNavigation, NativePlannerModes, NativePlusPreview } from "./native-app-ui";
@@ -137,11 +138,23 @@ function PlannerInitializing({ theme = "red", overlay = false }: { theme?: Plann
   return overlay ? <GeneratingScreen theme={theme} mode="opening" stage={stage} /> : <PlannerLoadingScreen theme={theme} stage={stage} />;
 }
 
+function withDiscoveryCity(request: PlanRequest, destination: { city: string; country: string }): PlanRequest {
+  const currency = currencyForCountry(destination.country) ?? request.currency;
+  const timeZone = cityTimeZone(destination.city, destination.country);
+  return {
+    ...request, city: destination.city, currentCity: destination.city, country: destination.country,
+    area: destination.city, startingArea: "", locationScope: "city", timeZone: timeZone ?? request.timeZone,
+    timeZoneConfirmed: Boolean(timeZone), currency, ...(currency !== request.currency ? { budget: null, transportBudget: null } : {}),
+  };
+}
+
 export function DateAtlas({
+  allowNativeOnboarding = false,
   initialView = "home",
   experienceId,
   initialCatalog,
 }: {
+  allowNativeOnboarding?: boolean;
   initialView?: Exclude<View, "results">;
   experienceId?: string;
   initialCatalog?: Experience[];
@@ -154,6 +167,7 @@ export function DateAtlas({
   const catalog = initialCatalog ?? loadedCatalog;
   const hasInitialCatalog = initialCatalog !== undefined;
   const [preferencesReady, setPreferencesReady] = useState(false);
+  const [nativeOnboarding, setNativeOnboarding] = useState<NativeOnboardingState>(null);
   const [catalogLoading, setCatalogLoading] = useState(initialCatalog === undefined);
   const [favorites, setFavorites] = useState<string[]>([]);
 
@@ -274,6 +288,17 @@ export function DateAtlas({
           setRequest((previous) => ({ ...previous, ...prefs.data, timeZoneConfirmed: !prefs.data.city || prefs.data.city === previous.city && (!prefs.data.country || prefs.data.country === previous.country) }));
       } catch {
         /* Default preferences remain available. */
+      }
+      if (isNativeApp()) {
+        try {
+          const saved = readNativeOnboarding(localStorage.getItem(nativeOnboardingKey));
+          setNativeOnboarding(saved);
+          if (saved && saved !== "complete" && (initialView === "planner" || initialView === "profile")) {
+            setRequest(previous => previous.city === saved.city && previous.country === saved.country
+              ? { ...previous, currentCity: saved.city }
+              : withDiscoveryCity(previous, saved));
+          }
+        } catch { /* The first visit also works without local storage. */ }
       }
       setPreferencesReady(true);
     });
@@ -588,14 +613,10 @@ export function DateAtlas({
   }
   function startNativePlan(destination: { city: string; country: string }, mode: PlannerMode, place?: DiscoveryPlace) {
     const flow = crypto.randomUUID();
-    const currency = currencyForCountry(destination.country) ?? request.currency;
-    const timeZone = cityTimeZone(destination.city, destination.country);
     try {
       sessionStorage.setItem(draftKey, draftJSON({
         ownerId: getBrowserAuth()?.currentUser?.uid ?? null, version: plannerDraftVersion, flow,
-        request: { ...request, city: destination.city, currentCity: destination.city, country: destination.country,
-          area: destination.city, startingArea: "", locationScope: "city", timeZone: timeZone ?? request.timeZone,
-          timeZoneConfirmed: Boolean(timeZone), currency, ...(currency !== request.currency ? { budget: null, transportBudget: null } : {}) },
+        request: withDiscoveryCity(request, destination),
         step: 0, preferredIds: [], plannerMode: mode,
         ...(place ? { selectedPlace: { id: place.id, name: place.name.trim().slice(0, 200) || "Chosen place" } } : {}),
       }));
@@ -1127,10 +1148,12 @@ export function DateAtlas({
   const quickStart = nativeApp && plannerStep === 0 && !editingPlan && chatSession.answered.length === 0;
   if (!authReady) return <PlannerLoadingScreen context={initialView === "home" ? "home" : "planner"} theme={nativeApp || initialView === "planner" ? plannerAppearance : "red"} />;
   if (initialView === "planner" && !draftReady) return <PlannerInitializing theme={plannerAppearance} />;
-  const authenticatedLayout = appNavigation && !planning && view !== "results";
+  const onboarding = nativeApp && allowNativeOnboarding && view === "home" && !nativeOnboarding;
+  const homeCity = nativeApp && nativeOnboarding && nativeOnboarding !== "complete" ? nativeOnboarding : request;
+  const authenticatedLayout = appNavigation && !planning && view !== "results" && !onboarding;
   return (
       <div
-        className={`atlas-app ${nativeApp ? `${nativeStyles.surface} ${nativeStyles.root}` : ""} ${authenticatedLayout ? authenticatedStyles.shell : ""} ${themedJourney ? plannerStyles.palette : ""} ${planning ? `is-planning ${plannerStyles.planner}` : ""} ${view === "home" && !appNavigation ? "is-lover-intro" : ""} ${appNavigation && !planning && !nativeApp ? "has-mobile-nav" : ""} ${view === "results" ? `has-itinerary ${plannerStyles.journey}` : ""}`}
+        className={`atlas-app ${nativeApp ? `${nativeStyles.surface} ${onboarding ? "" : nativeStyles.root}` : ""} ${authenticatedLayout ? authenticatedStyles.shell : ""} ${themedJourney ? plannerStyles.palette : ""} ${planning ? `is-planning ${plannerStyles.planner}` : ""} ${view === "home" && !appNavigation ? "is-lover-intro" : ""} ${appNavigation && !planning && !nativeApp ? "has-mobile-nav" : ""} ${view === "results" ? `has-itinerary ${plannerStyles.journey}` : ""}`}
         data-planner-theme={themedJourney ? plannerAppearance : undefined}
         data-planner-mode={planning ? effectivePlannerMode ?? undefined : undefined}
         data-native-app={nativeApp || undefined}
@@ -1200,7 +1223,11 @@ export function DateAtlas({
         </header>}
         {nativeApp && planning && draftReady && <NativePlannerModes mode={effectivePlannerMode ?? "steps"} disabled={busy} onChange={choosePlannerMode} />}
         {view === "home" && appNavigation && !nativeApp && resumePath && <div className="content-width"><Button variant="outline" size="small" onClick={() => router.push(resumePath)}>Continue planning<ArrowRight size={16} aria-hidden="true" /></Button></div>}
-        {view === "home" && (appNavigation ? preferencesReady && <PlaceDiscovery key={`${signedIn ? accountId : "guest"}:${request.city}:${request.country}`} city={request.city} country={request.country} ownerId={signedIn ? accountId : null} onAuth={openAuthentication} onPlus={openPlus} onResume={resumePath ? () => router.push(resumePath) : undefined} recipes={saved} onOpenRecipe={recipe => void restore(recipe)} onPlan={(mode, destination) => mode && destination ? startNativePlan(destination, mode) : planDate()} onPlanNearby={(place, destination) => {
+        {view === "home" && (appNavigation ? preferencesReady && <PlaceDiscovery
+          key={`${signedIn ? accountId : "guest"}:${request.city}:${request.country}`}
+          city={homeCity.city} country={homeCity.country} onboarding={onboarding}
+          onNativeCityChange={nativeApp ? city => { saveNativeCity(city); setNativeOnboarding(city); } : undefined}
+          ownerId={signedIn ? accountId : null} onAuth={openAuthentication} onPlus={openPlus} onResume={resumePath ? () => router.push(resumePath) : undefined} recipes={saved} onOpenRecipe={recipe => void restore(recipe)} onPlan={(mode, destination) => mode && destination ? startNativePlan(destination, mode) : planDate()} onPlanNearby={(place, destination) => {
           if (nativeApp) { startNativePlan(destination, "steps", place); return; }
           const currency = currencyForCountry(destination.country) ?? request.currency;
           planDate({ city: destination.city, currentCity: destination.city, country: destination.country, area: place.name.slice(0, 80), locationScope: "area", maxDistance: 15, startingArea: "", timeZoneConfirmed: false, currency, ...(currency !== request.currency ? { budget: null, transportBudget: null } : {}) });
@@ -1277,6 +1304,7 @@ export function DateAtlas({
                   preferencesKey,
                   JSON.stringify(preferences),
                 );
+                if (nativeApp) localStorage.setItem(nativeOnboardingKey, "complete");
                 setRequest((previous) => ({ ...previous, ...preferences, timeZoneConfirmed: !preferences.city || preferences.city === previous.city && (!preferences.country || preferences.country === previous.country) }));
                 setToast(
                   "Preferences saved on this device. They'll shape your next plan.",
@@ -1288,6 +1316,7 @@ export function DateAtlas({
             onReset={() => {
               try {
                 localStorage.removeItem(preferencesKey);
+                if (nativeApp) localStorage.setItem(nativeOnboardingKey, "complete");
                 setRequest(defaultRequest());
                 setToast("Saved preferences cleared.");
               } catch {
@@ -1428,7 +1457,7 @@ export function DateAtlas({
             onSelect={showExperience}
           />
         )}
-        {nativeApp && view !== "results" && <NativeAppNavigation active={view === "home" || view === "planner" || view === "saved" || view === "profile" ? view : undefined} onPlan={resumeNativePlan} onNavigate={path => { if (planning) persistDraftAndNavigate(path); else router.push(path); }} />}
+        {nativeApp && !onboarding && view !== "results" && <NativeAppNavigation active={view === "home" || view === "planner" || view === "saved" || view === "profile" ? view : undefined} onPlan={resumeNativePlan} onNavigate={path => { if (planning) persistDraftAndNavigate(path); else router.push(path); }} />}
         {nativeApp && <NativePlusPreview open={plusOpen} onOpenChange={setPlusOpen} />}
         {nativeApp && <Dialog open={exitOpen} onOpenChange={setExitOpen} title="Keep your plan"><p role="alert">{exitError}</p><Button onClick={() => setExitOpen(false)}>Keep planning</Button></Dialog>}
         {!planning && (

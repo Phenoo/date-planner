@@ -7,6 +7,7 @@ import { AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader,
 import { getBrowserAuth } from "@/lib/firebase/client";
 import { plannerFetch, PlanningRequestError, readPlanningResponse } from "@/lib/firebase/planner-client";
 import { AccountAccess } from "./account-access";
+import { nativeOnboardingKey } from "@/lib/planner/native-onboarding";
 import { savedAccountKey } from "@/lib/planner/saved";
 import { confirmedDeletionToken, DeletionSessionChangedError } from "@/lib/firebase/account-deletion-session";
 
@@ -75,7 +76,7 @@ export function AccountPrivacy() {
         completedOwner.current = receipt.current.uid;
         try {
           localStorage.removeItem(savedAccountKey(receipt.current.uid));
-          for (const key of ["date-atlas:preferences:v1", "date-atlas:favorites:v1"]) localStorage.removeItem(key);
+          for (const key of ["date-atlas:preferences:v1", "date-atlas:favorites:v1", nativeOnboardingKey]) localStorage.removeItem(key);
           for (const key of Object.keys(sessionStorage)) if (key.startsWith("date-atlas:") && key !== receiptKey) sessionStorage.removeItem(key);
         } catch { /* Server deletion is complete even when device storage is blocked. */ }
         if (auth && auth.currentUser?.uid === receipt.current.uid) await signOut(auth);
