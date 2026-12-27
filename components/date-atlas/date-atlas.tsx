@@ -35,6 +35,7 @@ import { Homepage } from "./homepage";
 import { isNativeApp, useNativeApp } from "./use-native-app";
 import { nativeOnboardingKey, readNativeOnboarding, saveNativeCity, type NativeOnboardingState } from "@/lib/planner/native-onboarding";
 import { cityTimeZone } from "@/lib/maps/destination-time-zone";
+import { calendarDay } from "@/lib/planner/schedule";
 import { NativeQuickPlan } from "./native-quick-plan";
 import { NativeAppHeader, NativeAppNavigation, NativePlannerModes, NativePlusPreview } from "./native-app-ui";
 import nativeStyles from "./native-app.module.css";
@@ -43,6 +44,7 @@ import { PlannerLoadingScreen } from "./planner-loading-screen";
 import { GeneratingScreen } from "./generating-screen";
 import { PlaceDiscovery } from "./place-discovery";
 import { currencyForCountry } from "@/lib/planner/currency";
+import { AccountHeader, AccountFooter } from "./authenticated-shell";
 import authenticatedStyles from "./authenticated-shell.module.css";
 import { InvitationComposer } from "./invitation-composer";
 import { Explore, ExperienceCard } from "./explore";
@@ -611,12 +613,15 @@ export function DateAtlas({
     if (process.env.NEXT_PUBLIC_DATE_ATLAS_MEMBERSHIP_TEST === "1") router.push("/membership");
     else setPlusOpen(true);
   }
-  function startNativePlan(destination: { city: string; country: string }, mode: PlannerMode, place?: DiscoveryPlace) {
+  function discoveryDay(date: string): Partial<PlanRequest> {
+    return { date, datePreference: [0, 6].includes(calendarDay(date)) ? "weekend" : "weekday", startTime: "", endTime: "" };
+  }
+  function startDiscoveryPlan(destination: { city: string; country: string }, mode: PlannerMode, date: string, place?: DiscoveryPlace) {
     const flow = crypto.randomUUID();
     try {
       sessionStorage.setItem(draftKey, draftJSON({
         ownerId: getBrowserAuth()?.currentUser?.uid ?? null, version: plannerDraftVersion, flow,
-        request: withDiscoveryCity(request, destination),
+        request: { ...withDiscoveryCity(request, destination), ...discoveryDay(date) },
         step: 0, preferredIds: [], plannerMode: mode,
         ...(place ? { selectedPlace: { id: place.id, name: place.name.trim().slice(0, 200) || "Chosen place" } } : {}),
       }));
@@ -1157,9 +1162,11 @@ export function DateAtlas({
         data-planner-theme={themedJourney ? plannerAppearance : undefined}
         data-planner-mode={planning ? effectivePlannerMode ?? undefined : undefined}
         data-native-app={nativeApp || undefined}
+        data-week-theme={signedIn && !nativeApp && view === "home" ? plannerAppearance : undefined}
       >
         {nativeApp && view !== "home" && <NativeAppHeader title={planning ? effectivePlannerMode === "chat" ? "Oge" : "Make a plan" : view === "saved" ? "Our dates" : view === "profile" ? "Us" : "Your date"} subtitle={planning && effectivePlannerMode === "chat" ? "A little thought. A better date." : undefined} onHome={() => planning ? persistDraftAndNavigate("/") : router.push("/")} onPlus={openPlus} />}
-        {!nativeApp && <header className={`atlas-header ${authenticatedLayout ? authenticatedStyles.header : ""} ${compactHeader ? "compact" : ""}`}>
+        {!nativeApp && authenticatedLayout && view !== "home" && <AccountHeader active={view} onPlan={() => planDate()} />}
+        {!nativeApp && !authenticatedLayout && <header className={`atlas-header ${compactHeader ? "compact" : ""}`}>
           <Link
             className="atlas-wordmark"
             href="/"
@@ -1191,8 +1198,6 @@ export function DateAtlas({
                 </AlertDialogContent>
               </AlertDialog>
             </div>
-          ) : authenticatedLayout ? (
-            <><nav className={authenticatedStyles.navigation} aria-label="Main navigation"><Link href="/" aria-current={view === "home" ? "page" : undefined}><Compass size={17} aria-hidden="true" />Discover</Link><Link href="/saved" aria-current={view === "saved" ? "page" : undefined}><CalendarDays size={17} aria-hidden="true" />My dates</Link><Link href="/profile" aria-current={view === "profile" ? "page" : undefined}><UserRound size={17} aria-hidden="true" />Profile</Link></nav>{view !== "home" && view !== "saved" && <Button className={authenticatedStyles.plan} size="small" onClick={() => planDate()}>Plan a date<ArrowRight size={15} aria-hidden="true" /></Button>}</>
           ) : view === "home" ? (
             <div className="header-actions">
               {signedIn && <Link href="/saved">My dates</Link>}
@@ -1222,15 +1227,13 @@ export function DateAtlas({
           )}
         </header>}
         {nativeApp && planning && draftReady && <NativePlannerModes mode={effectivePlannerMode ?? "steps"} disabled={busy} onChange={choosePlannerMode} />}
-        {view === "home" && appNavigation && !nativeApp && resumePath && <div className="content-width"><Button variant="outline" size="small" onClick={() => router.push(resumePath)}>Continue planning<ArrowRight size={16} aria-hidden="true" /></Button></div>}
         {view === "home" && (appNavigation ? preferencesReady && <PlaceDiscovery
           key={`${signedIn ? accountId : "guest"}:${request.city}:${request.country}`}
           city={homeCity.city} country={homeCity.country} onboarding={onboarding}
           onNativeCityChange={nativeApp ? city => { saveNativeCity(city); setNativeOnboarding(city); } : undefined}
-          ownerId={signedIn ? accountId : null} onAuth={openAuthentication} onPlus={openPlus} onResume={resumePath ? () => router.push(resumePath) : undefined} recipes={saved} onOpenRecipe={recipe => void restore(recipe)} onPlan={(mode, destination) => mode && destination ? startNativePlan(destination, mode) : planDate()} onPlanNearby={(place, destination) => {
-          if (nativeApp) { startNativePlan(destination, "steps", place); return; }
+          ownerId={signedIn ? accountId : null} onAuth={openAuthentication} onResume={resumePath ? () => router.push(resumePath) : undefined} recipes={saved} onOpenRecipe={recipe => void restore(recipe)} onPlan={startDiscoveryPlan} onPlanNearby={(place, destination, date) => {
           const currency = currencyForCountry(destination.country) ?? request.currency;
-          planDate({ city: destination.city, currentCity: destination.city, country: destination.country, area: place.name.slice(0, 80), locationScope: "area", maxDistance: 15, startingArea: "", timeZoneConfirmed: false, currency, ...(currency !== request.currency ? { budget: null, transportBudget: null } : {}) });
+          planDate({ ...discoveryDay(date), city: destination.city, currentCity: destination.city, country: destination.country, area: place.name.slice(0, 80), locationScope: "area", maxDistance: 15, startingArea: "", timeZoneConfirmed: false, currency, ...(currency !== request.currency ? { budget: null, transportBudget: null } : {}) });
         }} /> : authReady ? <Homepage onResume={resumePath ? () => router.push(resumePath) : undefined} onPlan={() => { try { clearPlannerDrafts(sessionStorage, plannerDraftVersion); } catch { /* A new flow can still open without storage. */ } planDate(); }} /> : <PlannerLoadingScreen theme={plannerAppearance} />)}
         {view === "explore" && (
           <Explore
@@ -1327,8 +1330,8 @@ export function DateAtlas({
         )}
         {planning && !busy && selectedPlace && (
           <div className="planner-included content-width">
-            <span className="mini-label">{nativeApp ? "YOUR CHOSEN PLACE" : "FROM YOUR SHARED WISHLIST"}</span>
-            <div><strong>{selectedPlace.name}</strong><button type="button" onClick={() => { setSelectedPlace(undefined); setError(""); }} aria-label="Remove wishlist venue">Remove</button></div>
+            <span className="mini-label">YOUR CHOSEN PLACE</span>
+            <div><strong>{selectedPlace.name}</strong><button type="button" onClick={() => { setSelectedPlace(undefined); setError(""); }} aria-label="Remove chosen place">Remove</button></div>
           </div>
         )}
         {planning && !busy && preferredIds.length > 0 && (
@@ -1502,30 +1505,12 @@ export function DateAtlas({
                 <span>Thoughtful dates, wherever life takes you.</span>
               </div>
             </footer>}
-            {authenticatedLayout && !nativeApp && <footer className={authenticatedStyles.footer}><Link href="/about">About</Link><Link href="/partners">Partner with us</Link><Link href="/privacy">Privacy</Link><a href={`mailto:${supportEmail}`}>Support</a></footer>}
-            {appNavigation && !nativeApp && (
-              <nav className={authenticatedLayout ? authenticatedStyles.mobile : "mobile-nav"} aria-label="Mobile navigation">
-                <Link
-                  href="/"
-                  aria-current={view === "home" ? "page" : undefined}
-                >
-                  <Compass size={21} aria-hidden="true" />
-                  Discover
-                </Link>
-                <Link
-                  href="/saved"
-                  aria-current={view === "saved" ? "page" : undefined}
-                >
-                  <CalendarDays size={19} />
-                  My dates
-                </Link>
-                <Link
-                  href="/profile"
-                  aria-current={view === "profile" ? "page" : undefined}
-                >
-                  <UserRound size={19} />
-                  Profile
-                </Link>
+            {authenticatedLayout && !nativeApp && <AccountFooter active={view} />}
+            {view === "results" && signedIn && !nativeApp && (
+              <nav className="mobile-nav" aria-label="Mobile navigation">
+                <Link href="/"><Compass size={21} aria-hidden="true" />Discover</Link>
+                <Link href="/saved"><CalendarDays size={19} />My dates</Link>
+                <Link href="/profile"><UserRound size={19} />Profile</Link>
               </nav>
             )}
           </>

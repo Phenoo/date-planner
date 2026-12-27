@@ -1,30 +1,39 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Dialog } from "@/components/ui/dialog";
 import { plannerFetch, readPlanningResponse } from "@/lib/firebase/planner-client";
-import { upcomingHomeDate } from "@/lib/planner/upcoming-date";
-import { dateTimingLabel } from "@/lib/planner/date-story";
+import { cityTimeZone } from "@/lib/maps/destination-time-zone";
+import { dateTicketActivity } from "@/lib/planner/date-ticket-activity";
 import { dateHistoryResponseSchema, type ChosenDate } from "@/lib/planner/invitations";
 import type { SavedRecipe } from "@/lib/planner/saved";
-import { money } from "@/lib/utils";
+import { addCalendarDays, calendarLabel, clockLabel, timeMinutes, zonedNow } from "@/lib/planner/schedule";
+import { homeWeek } from "@/lib/planner/upcoming-date";
 import { AtlasIcon } from "./atlas-icon";
-import { PhotoCredit, PlacePhoto, type DiscoveryPlace } from "./place-photo";
+import { TicketPreview } from "./date-ticket";
+import { ticketArt } from "./date-ticket-art";
+import { savedDateTicket } from "./date-ticket-image";
+import { ticketPalettes } from "./date-ticket-palette";
+import { usePlannerAppearance } from "./page-surface";
 import styles from "./native-discovery.module.css";
 
-export function NativeDateHero({ ownerId, recipes, idea, city, saveButton, onIdea, onOpenRecipe, onPlan, onResume }: {
-  ownerId: string | null;
-  recipes: SavedRecipe[];
-  idea?: DiscoveryPlace;
-  city: string;
-  saveButton: ReactNode;
-  onIdea: () => void;
-  onOpenRecipe: (recipe: SavedRecipe) => void;
-  onPlan: () => void;
-  onResume?: () => void;
-}) {
+export function useHomeWeek(ownerId: string | null, recipes: SavedRecipe[], city: string, country: string) {
+  const [selection, select] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
   const [history, setHistory] = useState<{ owner: string; dates: ChosenDate[] } | null>(null);
+
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) setNow(new Date()); };
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
   useEffect(() => {
     if (!ownerId) return;
     const controller = new AbortController();
@@ -33,40 +42,75 @@ export function NativeDateHero({ ownerId, recipes, idea, city, saveButton, onIde
         const response = await plannerFetch("/api/date-history?status=planned", { cache: "no-store", signal: controller.signal });
         const data = dateHistoryResponseSchema.parse(await readPlanningResponse(response, () => {}));
         if (!controller.signal.aborted) setHistory({ owner, dates: data.dates });
-      } catch { /* A nearby idea remains available when history cannot be refreshed. */ }
+      } catch { /* Planning remains available if history cannot be refreshed. */ }
     }
     void load(ownerId);
     return () => controller.abort();
   }, [ownerId]);
 
-  const upcoming = upcomingHomeDate(history?.owner === ownerId ? history.dates : [], recipes, new Date());
-  const recipe = upcoming?.kind === "recipe" ? upcoming.value : undefined;
-  const chosen = upcoming?.kind === "chosen" ? upcoming.value : undefined;
-  const schedule = recipe?.request ?? chosen;
-  const suggestion = !upcoming && !onResume ? idea : undefined;
-  const title = recipe?.title ?? chosen?.title ?? chosen?.place?.name ?? chosen?.story.title
-    ?? (onResume ? "Pick up where you left off." : suggestion?.name ?? "Dinner, without the rush.");
-  const photo = chosen?.place?.photo?.url ?? (recipe?.image.startsWith("/images/") ? recipe.image : undefined);
-  const timing = schedule && dateTimingLabel(schedule.datePreference, schedule.startTime, false, schedule.date);
-  const label = upcoming ? "Upcoming date" : onResume ? "In progress" : "Date idea";
-  const action = chosen ? "Open our dates" : recipe ? "Open date plan" : onResume ? "Continue your plan" : suggestion ? "See the date idea" : "Start planning";
-  const credit = chosen?.source === "google" ? chosen.place : suggestion;
+  const week = useMemo(() => {
+    const zone = cityTimeZone(city, country) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return homeWeek(history?.owner === ownerId ? history.dates : [], recipes, now, zonedNow(zone, now).date, selection);
+  }, [history, ownerId, recipes, now, city, country, selection]);
+  return { ...week, select };
+}
 
-  return <article className={styles.feature}>
-    <div className={styles.featurePhoto}>
-      {suggestion ? <PlacePhoto key={suggestion.id} place={suggestion} priority /> :
-        <Image src={photo || "/images/restaurant.jpg"} alt={photo && chosen?.place ? chosen.place.name : "Illustrative dinner setting"} fill priority unoptimized={Boolean(chosen?.place?.photo)} sizes="(max-width: 720px) 100vw, 640px" />}
-      <span className={styles.shade} />
-      {chosen ? <Link className={styles.openPhoto} href="/saved" aria-label={`${action}: ${title}`} /> :
-        <button type="button" className={styles.openPhoto} aria-label={`${action}: ${title}`} onClick={recipe ? () => onOpenRecipe(recipe) : onResume ?? (suggestion ? onIdea : onPlan)} />}
-      <span className={styles.photoTag}><AtlasIcon name={upcoming ? "calendar-heart" : "plan-note"} size={15} />{label}</span>
-      {suggestion && saveButton}
-      <div className={styles.heroCopy}>
-        <h2>{title}</h2>
-        <p><AtlasIcon name="map-pin" size={15} />{schedule?.city ?? city}{recipe && <span> · {money(recipe.total, recipe.request.currency)} estimated</span>}</p>
-        <div className={styles.heroFoot}><span>{timing ?? action}</span><AtlasIcon name="arrow-up-right" size={16} /></div>
+export function NativeDateHero({ week, onOpenRecipe, onChat, onResume }: {
+  week: ReturnType<typeof useHomeWeek>;
+  onOpenRecipe: (recipe: SavedRecipe) => void;
+  onChat: () => void;
+  onResume?: () => void;
+}) {
+  const { selected, days, today, select, plan } = week;
+  const theme = usePlannerAppearance();
+  const [preview, setPreview] = useState<ChosenDate | null>(null);
+  const recipe = plan?.kind === "recipe" ? plan.value : undefined;
+  const chosen = plan?.kind === "chosen" ? plan.value : undefined;
+  const ticket = chosen && savedDateTicket(chosen);
+  const activity = ticket?.activity ?? dateTicketActivity("", recipe?.title);
+  const time = recipe?.request.startTime ?? chosen?.startTime;
+  const label = plan ? time ? clockLabel(timeMinutes(time)).toLowerCase() : "Time to decide"
+    : onResume ? "In progress" : calendarLabel(selected, { weekday: "long", day: "numeric", month: "short" });
+  const title = recipe?.title || chosen?.title || chosen?.place?.name || chosen?.story.title
+    || (onResume ? "Your date plan" : "What’s the plan?");
+  const location = chosen?.place && chosen.place.name !== title ? `${chosen.place.name}, ${chosen.city}` : chosen?.city ?? recipe?.request.city;
+  const action = chosen ? "View ticket" : recipe ? "Open date plan" : onResume ? "Continue planning" : "Ask Oge for ideas";
+  const previous = addCalendarDays(selected, -7);
+
+  function open() {
+    if (chosen) setPreview(chosen);
+    else if (recipe) onOpenRecipe(recipe);
+    else if (onResume) onResume();
+    else onChat();
+  }
+
+  return <>
+    <section className={styles.calendar} aria-label="Your week">
+      <div className={styles.month}>
+        <h1 aria-live="polite">{calendarLabel(selected, { month: "long" })} <span>{selected.slice(0, 4)}</span></h1>
+        <button type="button" aria-label="Previous week" disabled={days[0].date <= today} onClick={() => select(previous < today ? today : previous)}><ChevronLeft size={21} /></button>
+        <button type="button" aria-label="Next week" onClick={() => select(addCalendarDays(selected, 7))}><ChevronRight size={21} /></button>
       </div>
-    </div>
-    {credit && <div className={styles.photoCredit}><PhotoCredit place={credit} /></div>}
-  </article>;
+      <div className={styles.week}>
+        {days.map(({ date, plan: scheduled }) => <button key={date} type="button" aria-pressed={date === selected} aria-current={date === today ? "date" : undefined}
+          aria-label={calendarLabel(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + (scheduled ? ", date planned" : "")}
+          disabled={date < today && !scheduled} onClick={() => select(date)}>
+          <span>{calendarLabel(date, { weekday: "short" })}</span><strong>{Number(date.slice(-2))}</strong>
+          <i data-scheduled={!!scheduled} />
+        </button>)}
+      </div>
+    </section>
+    <button type="button" className={styles.feature} onClick={open} aria-haspopup={chosen ? "dialog" : undefined}>
+      <span className={styles.summary}>
+        <small><AtlasIcon name={plan ? "clock-3" : "calendar-heart"} size={16} />{label}</small>
+        <strong>{title}</strong>
+        {location && <span>{location}</span>}
+        <span className={styles.action}>{action}<AtlasIcon name="arrow-right" size={16} /></span>
+      </span>
+      <span className={styles.art}><Image unoptimized src={ticketArt(activity, ticketPalettes[theme])} alt="" width={280} height={160} /></span>
+    </button>
+    {preview && <Dialog open title="Your date ticket" onOpenChange={open => { if (!open) setPreview(null); }}>
+      <TicketPreview key={theme} ticket={savedDateTicket(preview)} theme={theme} />
+    </Dialog>}
+  </>;
 }

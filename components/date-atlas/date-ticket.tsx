@@ -7,7 +7,7 @@ import type { PlannerAppearance } from "@/lib/planner/page-surface";
 import type { DatePlace } from "@/lib/planner/readiness";
 import type { DatePlan, PlanRequest } from "@/lib/planner/schema";
 import { Dialog } from "@/components/ui/dialog";
-import { dateTicketDetails, makeTicketFile } from "./date-ticket-image";
+import { dateTicketDetails, makeTicketFile, type Ticket } from "./date-ticket-image";
 import { useNativeService } from "./native-services";
 import { usePlannerAppearance } from "./page-surface";
 import { useNativeApp } from "./use-native-app";
@@ -39,7 +39,7 @@ export function DateTicket({ place, request, plan, disabled }: Props) {
   return <TicketPreview key={JSON.stringify([theme, ticket])} theme={theme} ticket={ticket} disabled={disabled} />;
 }
 
-function TicketPreview({ ticket, theme, disabled }: { ticket: ReturnType<typeof dateTicketDetails>; theme: PlannerAppearance; disabled?: boolean }) {
+export function TicketPreview({ ticket, theme, disabled }: { ticket: Ticket; theme: PlannerAppearance; disabled?: boolean }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

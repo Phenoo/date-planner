@@ -1,4 +1,6 @@
-html[data-native-app="true"] {
+html[data-native-app="true"],
+[data-week-theme],
+html:not([data-native-app]) .week-dialog {
   --native-bg: #fffaf7;
   --native-panel: #fff;
   --native-ink: #2c2028;
@@ -7,11 +9,12 @@ html[data-native-app="true"] {
   --native-soft: #f8e8ec;
   --native-accent: #bd1236;
   --native-brand: #d91335;
-  background: var(--page-surface-bg);
   color-scheme: light;
 }
+html[data-native-app="true"] { background: var(--page-surface-bg); }
 html[data-native-app="true"][data-native-theme] { --page-surface-bg: var(--native-bg); }
-html[data-native-app="true"][data-native-theme="red"] {
+html[data-native-app="true"][data-native-theme="red"],
+[data-week-theme="red"] {
   --native-bg: #c41034;
   --native-panel: #9f1030;
   --native-ink: #fffaf7;
@@ -21,7 +24,8 @@ html[data-native-app="true"][data-native-theme="red"] {
   --native-accent: #ffe4b9;
   color-scheme: dark;
 }
-html[data-native-app="true"][data-native-theme="dark"] {
+html[data-native-app="true"][data-native-theme="dark"],
+[data-week-theme="dark"] {
   --native-bg: #171318;
   --native-panel: #241e26;
   --native-ink: #fcf0f5;

@@ -1,25 +1,91 @@
 .shell { background: #fcf9f8; min-height: 100svh; }
-.shell > .header { min-height: 80px; padding: 18px max(28px,calc((100vw - 1120px)/2)); background: #fffcfaf5; border-bottom: 1px solid #eee4e7; box-shadow: none; gap: 24px; }
-.navigation { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.navigation a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 15px; border-radius: 40px; color: #806b72; font-size: 14px; }
-.navigation a[aria-current="page"] { background: #f6e9ed; color: #b91436; font-weight: 600; }
-.header .plan { min-height: 44px; padding: 10px 18px; border-radius: 40px; font-size: 13px; gap: 8px; }
-.mobile { display: none; }
-.nativeHeader > :last-child { margin-left: auto; }
-.footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; padding: 28px 20px 24px; border-top: 1px solid #f0e7e9; margin-top: 30px; color: #8a737d; }
-.footer a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; text-underline-offset: 4px; }
-.navigation a:focus-visible,.mobile a:focus-visible,.footer a:focus-visible { outline: 3px solid #bd1b47; outline-offset: 4px; }
-.initializing { min-height: 65svh; display: grid; place-items: center; color: #806b72; font-size: 14px; }
-@media (max-width: 700px) {
-  .shell { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
-  .shell[data-native-app="true"] { padding-bottom: 78px; }
-  .shell[data-native-app="true"] .mobile { padding-bottom: 8px; }
-  .shell > .nativeHomeHeader { display: none; }
-  .shell > .header { min-height: 68px; padding: 14px 20px; gap: 15px; }
-  .navigation { display: none; }
-  .header .plan { margin-left: auto; padding: 8px 14px; font-size: 12px; min-height: 40px; }
-  .mobile { position: fixed; z-index: 40; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(3,1fr); padding: 8px 12px max(8px,env(safe-area-inset-bottom)); background: #fffcfafa; backdrop-filter: blur(16px); border-top: 1px solid #ebdfe4; }
-  .mobile a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 7px 10px; min-height: 52px; color: #947c87; font-size: 11px; }
-  .mobile a[aria-current="page"] { color: #b91436; font-weight: 650; }
-  .footer { margin-top: 14px; padding-block: 20px; gap: 6px 20px; }
+.shell:not([data-native-app]) {
+  --account-width: min(1120px, 100% - 64px);
+  --account-title: clamp(36px, 4vw, 52px);
+  --account-paper: #fffaf7;
+  --account-line: #eadfe2;
+  background: var(--account-paper);
+  overflow-x: clip;
 }
+.header:global(.atlas-header) {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  min-height: 80px;
+  padding: 16px max(32px, (100% - 1120px) / 2);
+  gap: 12px;
+  background: var(--planner-bg, #fff);
+  border-bottom: 1px solid var(--planner-border, var(--account-line));
+  box-shadow: none;
+}
+.header :global(.atlas-wordmark) { justify-self: start; font-size: 34px; letter-spacing: -.08em; }
+.navigation { display: flex; gap: 4px; }
+.navigation a, .mobile a {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 15px;
+  border-radius: 14px;
+  color: var(--planner-muted, var(--muted));
+  font-size: 14px;
+  font-weight: 550;
+}
+.navigation a:hover { color: var(--planner-text, var(--charcoal)); }
+.navigation a[aria-current], .mobile a[aria-current] { background: var(--red-soft); color: var(--red-dark); font-weight: 700; }
+.header .plan { justify-self: end; min-height: 46px; padding: 10px 18px; font-size: 14px; font-weight: 650; gap: 8px; white-space: nowrap; }
+.mobile { display: none; }
+.footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; padding: 20px; border-top: 1px solid var(--account-line); color: var(--muted); }
+.footer a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; text-underline-offset: 4px; }
+.footer a:hover { text-decoration: underline; }
+.navigation a:focus-visible,.mobile a:focus-visible,.footer a:focus-visible { outline: 3px solid var(--planner-accent, var(--red)); outline-offset: 2px; }
+@media (max-width: 960px) {
+  .header:global(.atlas-header) { grid-template-columns: auto 1fr auto; padding-inline: 20px; }
+  .navigation { justify-content: center; }
+  .navigation a { padding-inline: 10px; }
+  .header .plan { padding-inline: 14px; font-size: 13px; }
+}
+@media (max-width: 820px) {
+  .shell:not([data-native-app]) { --account-width: min(100% - 40px, 680px); padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .header:global(.atlas-header) { display: flex; min-height: 68px; padding-block: 12px; }
+  .header :global(.atlas-wordmark) { font-size: 30px; }
+  .navigation { display: none; }
+  .header .plan { min-height: 44px; }
+  .mobile {
+    position: fixed;
+    z-index: 40;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 2px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    background: var(--planner-bg, #fff);
+    border-top: 1px solid var(--planner-border, var(--account-line));
+  }
+  .mobile a { flex-direction: column; gap: 4px; padding: 6px 1px; min-height: 56px; font-size: 12px; }
+  .footer { gap: 0 16px; padding: 14px 16px; }
+  .footer a { font-size: 13px; }
+}
+@media (max-width: 700px) {
+  .shell[data-native-app="true"] { padding-bottom: 78px; }
+}
+@media (max-width: 360px) {
+  .shell:not([data-native-app]) { --account-width: calc(100% - 32px); }
+  .header:global(.atlas-header) { padding-inline: 16px; }
+  .mobile a { font-size: 11px; }
+}
+
+.shell[data-week-theme] {
+  --account-paper: var(--native-bg);
+  --account-line: var(--native-line);
+  --muted: var(--native-muted);
+  --atlas-icon-cutout: var(--native-panel);
+  color: var(--native-ink);
+  display: flex;
+  flex-direction: column;
+}
+.shell[data-week-theme] .footer { margin-top: auto; padding-block: 12px; }
+.shell[data-week-theme] .mobile { background: var(--native-panel); }
+.shell[data-week-theme] :is(.navigation,.mobile) a:hover { color: var(--native-ink); }
+.shell[data-week-theme] :is(.navigation,.mobile) a[aria-current] { background: var(--native-soft); color: var(--native-accent); --atlas-icon-cutout: var(--native-soft); }
+.shell[data-week-theme] :is(.navigation,.mobile,.footer) a:focus-visible { outline-color: var(--native-accent); }

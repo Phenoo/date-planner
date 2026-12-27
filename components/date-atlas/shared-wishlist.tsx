@@ -19,6 +19,8 @@ import { NativeAppHeader, NativeAppNavigation, nativePlanningPath } from "./nati
 import nativeStyles from "./native-app.module.css";
 import { Dialog } from "@/components/ui/dialog";
 import { AccountAccess } from "./account-access";
+import { AccountFooter, AccountHeader } from "./authenticated-shell";
+import accountStyles from "./authenticated-shell.module.css";
 
 type Wishlist = z.infer<typeof wishlistResponseSchema>;
 type Place = z.infer<typeof wishlistPlaceSchema>;
@@ -34,6 +36,8 @@ async function wishlistRequest(body: object, signal: AbortSignal, token?: string
 export function SharedWishlist({ token }: { token?: string }) {
   const router = useRouter();
   const nativeApp = useNativeApp();
+  const [signedIn, setSignedIn] = useState(false);
+  const webAccount = signedIn && !nativeApp && !token;
   const [authOpen, setAuthOpen] = useState(false);
   const [list, setList] = useState<Wishlist | null>(null);
   const [search, setSearch] = useState<Search | null>(null);
@@ -65,6 +69,7 @@ export function SharedWishlist({ token }: { token?: string }) {
         const uid = user && !user.isAnonymous ? user.uid : null;
         if (owner === uid) return;
         owner = uid;
+        setSignedIn(Boolean(uid));
         request.current?.abort();
         request.current = null;
         setList(null); setSearch(null); setShareLink(null); setNotice("");
@@ -130,12 +135,15 @@ export function SharedWishlist({ token }: { token?: string }) {
     catch { setNotice("Select the link below to copy it."); }
   }
 
-  return <div className={nativeApp ? `${nativeStyles.surface} ${nativeStyles.root} atlas-app` : undefined}>{nativeApp && <NativeAppHeader title="Our wishlist" onHome={() => router.push("/")} />}<main className={`${styles.page} ${nativeApp ? styles.nativePage : ""}`}>
-    {!nativeApp && <header>
+  return <div className={nativeApp ? `${nativeStyles.surface} ${nativeStyles.root} atlas-app` : webAccount ? `${accountStyles.shell} atlas-app` : undefined}>
+    {nativeApp && <NativeAppHeader title="Our wishlist" onHome={() => router.push("/")} />}
+    {webAccount && <AccountHeader active="wishlist" onPlan={() => router.push(`/plan?flow=${crypto.randomUUID()}`)} />}
+    <main className={`${styles.page} ${nativeApp ? styles.nativePage : webAccount ? styles.account : ""}`}>
+    {!nativeApp && !webAccount && <header>
       <Link href="/" className="atlas-wordmark" aria-label="A Date At las home">adal<span>.</span></Link>
       {!token && <Link href="/saved">My dates</Link>}
     </header>}
-    <h1>Shared wishlist</h1>
+    <h1>Shared wishlist{webAccount && <span aria-hidden="true">.</span>}</h1>
     {list && !list.exists && <>
       <p>Keep places you’d both like to try and pick one when you’re ready to plan.</p>
       <Button disabled={busy} onClick={() => mutate({ action: "create" }, "Your wishlist is ready.")}>Create shared wishlist</Button>
@@ -191,7 +199,11 @@ export function SharedWishlist({ token }: { token?: string }) {
     </>}
     <p role="status">{busy ? "Working on your wishlist…" : notice}</p>
     {error && <p className="error-message" role="alert">{error}</p>}
-  </main>{nativeApp && <NativeAppNavigation active="profile" onPlan={() => router.push(nativePlanningPath())} />}<Dialog open={authOpen} onOpenChange={setAuthOpen} title="Keep a wishlist together"><AccountAccess onDone={() => setAuthOpen(false)} /></Dialog></div>;
+  </main>
+    {webAccount && <AccountFooter active="wishlist" />}
+    {nativeApp && <NativeAppNavigation active="profile" onPlan={() => router.push(nativePlanningPath())} />}
+    <Dialog open={authOpen} onOpenChange={setAuthOpen} title="Keep a wishlist together"><AccountAccess onDone={() => setAuthOpen(false)} /></Dialog>
+  </div>;
 }
 
 function Venue({ place }: { place: Place }) {

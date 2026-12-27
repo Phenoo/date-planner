@@ -1,4 +1,5 @@
 import { dateTicketActivity } from "@/lib/planner/date-ticket-activity";
+import type { ChosenDate } from "@/lib/planner/invitations";
 import type { PlannerAppearance } from "@/lib/planner/page-surface";
 import type { DatePlace } from "@/lib/planner/readiness";
 import { calendarLabel, clockLabel, timeMinutes } from "@/lib/planner/schedule";
@@ -6,21 +7,39 @@ import type { DatePlan, PlanRequest } from "@/lib/planner/schema";
 import { ticketArt } from "./date-ticket-art";
 import { ticketPalettes } from "./date-ticket-palette";
 
+function ticketTiming({ date, startTime, datePreference }: Pick<PlanRequest, "date" | "startTime" | "datePreference">) {
+  return {
+    day: date ? calendarLabel(date, { weekday: "short", day: "numeric", month: "short" }) : datePreference === "weekend" ? "Weekend" : "Weekday",
+    time: startTime ? clockLabel(timeMinutes(startTime)).toLowerCase() : "To decide",
+  };
+}
+
 export function dateTicketDetails(place: DatePlace, request: PlanRequest, plan?: DatePlan) {
   const experience = plan?.activities[0].experience;
-  const { guests, city, date, startTime, datePreference } = request;
+  const { guests, city } = request;
   return {
     activity: dateTicketActivity(place.category, [experience?.name, place.name].join(" ")),
     headline: guests === 2 ? "A date for two" : guests === 1 ? "A solo date" : `A date for ${guests}`,
     venue: place.name,
     location: experience?.area && experience.area !== city ? `${experience.area}, ${city}` : city,
-    day: date ? calendarLabel(date, { weekday: "short", day: "numeric", month: "short" }) : datePreference === "weekend" ? "Weekend" : "Weekday",
-    time: startTime ? clockLabel(timeMinutes(startTime)).toLowerCase() : "To decide",
+    ...ticketTiming(request),
     source: plan?.demo ? "demo" : plan ? "catalog" : "google",
   } as const;
 }
 
-type Ticket = ReturnType<typeof dateTicketDetails>;
+export function savedDateTicket(date: ChosenDate) {
+  const venue = date.place?.name || date.story.title;
+  return {
+    activity: dateTicketActivity(date.place?.category, venue),
+    headline: "A date together",
+    venue,
+    location: date.city,
+    ...ticketTiming(date),
+    source: date.source,
+  } as const;
+}
+
+export type Ticket = ReturnType<typeof dateTicketDetails | typeof savedDateTicket>;
 
 function fitLine(ctx: CanvasRenderingContext2D, text: string, width: number) {
   if (ctx.measureText(text).width <= width) return text;

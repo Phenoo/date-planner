@@ -16,3 +16,24 @@
 .nativePage .section h2 { font-size: 20px; font-weight: 800; }
 .nativePage .places li { padding: 17px; border: 0; border-radius: 16px; background: var(--native-panel); }
 .nativePage :global(.field) :is(input,select) { background: var(--native-panel); color: var(--native-ink); border-color: var(--native-line); border-radius: 12px; }
+
+.page.account { width: var(--account-width); align-items: start; padding-block: clamp(32px,4vw,56px); min-height: calc(100svh - 165px); align-content: start; gap: 24px; }
+.account > h1 { font-size: var(--account-title); font-weight: 750; letter-spacing: -.055em; }
+.account > h1 span { color: var(--red); }
+.account .section { padding: 24px; border: 1px solid var(--account-line); border-radius: var(--radius); background: white; min-width: 0; }
+.account > :global(.button) { justify-self: start; }
+.account .section h2 { font-weight: 700; font-size: 23px; }
+.account .section :global(.button) { font-size: 14px; font-weight: 600; }
+.account .places li { padding: 16px 0 8px; border: none; border-radius: 0; border-top: 1px solid var(--account-line); }
+.account .places a { color: var(--red-dark); font-size: 14px; }
+.account .section :global(.field) input { min-width: 0; font-size: 16px; }
+@media (min-width: 821px) {
+  .account { grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); }
+  .account > :not(.section[aria-labelledby]) { grid-column: 1 / -1; }
+  .account .section[aria-label] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .account .section[aria-label] > label { flex-basis: 100%; }
+}
+@media (max-width: 820px) {
+  .account { grid-template-columns: minmax(0,1fr); }
+  .account .section { padding: 18px; }
+}
